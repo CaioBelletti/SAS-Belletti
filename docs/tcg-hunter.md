@@ -34,3 +34,13 @@ A branch parte da revisão utilizada pelo ambiente `homologacao` do SAS Belletti
 Para habilitar feeds próprios, configure `TCG_HUNTER_LIGA_FEED_URL` ou `TCG_HUNTER_OFFERS_FEED_URL`. Proteja tokens opcionais nas variáveis `TCG_HUNTER_LIGA_FEED_TOKEN` e `TCG_HUNTER_OFFERS_FEED_TOKEN`. Os endereços devem entregar CSV HTTPS no formato acima e não podem apontar para o site público da LigaMagic.
 
 Para desativar a funcionalidade, remova o agendamento e defina as duas opções de ativação como `False`. O código da branch anterior continua compatível com as tabelas novas, que preservam o histórico.
+
+## Avaliação de coleções
+
+A entrada do Hunter em homologação abre **Analisar coleção**. O monitoramento individual continua acessível pelo menu. Fora da homologação, ative `TCG_HUNTER_COLLECTIONS=True` explicitamente quando for a hora de publicar o recurso.
+
+- Cole uma carta por linha, como `2 Sol Ring (CMD) 261`, ou envie um CSV UTF-8. Lista de nomes inicia a busca e mostra a impressão de referência para conferência. Escolha idioma, acabamento e condição padrão apenas quando forem comuns ao lote. Use o modelo CSV para especificar cada variante e, opcionalmente, um preço brasileiro por unidade com link de evidência. A análise aceita até 300 linhas e 10.000 unidades por vez.
+- Para comparáveis locais, o cálculo usa a menor evidência entre a mediana das vendas líquidas da variante no SAS, a oferta recente da LigaMagic registrada no Hunter e a oferta brasileira informada no CSV. Valores internacionais convertidos são mostrados como referência. O catálogo e o histórico de venda só entram na análise para quem já tem permissão para ler os dois no SAS.
+- O ritmo assume que as vendas líquidas dos últimos 90 dias se repetem com o estoque atual na frente da fila de venda. Exige pelo menos três dias com vendas líquidas. O teto leva em conta somente unidades com preço brasileiro e giro projetado dentro do prazo, com taxas, despesas e a margem informada. O prazo de recuperação estima quando a receita acumulada cobre a aquisição e suas despesas. Os campos de taxas e despesas começam em zero e precisam refletir a operação real.
+- Scryfall fornece identificação, referência e posição no EDHREC. Magic Online fornece amostras de listas recentes por formato. Cada conta indica quantas listas publicadas na amostra incluem a carta no deck principal ou sideboard, contando cada lista uma vez. O agendador atualiza as amostras. Para uma atualização manual, use `python manage.py sync_tcg_decks`.
+- Uma análise é calculada na hora e pode ser guardada com a impressão do navegador. O fluxo de avaliação recebe lista ou CSV de cartas Magic e não movimenta estoque.

@@ -1,11 +1,14 @@
 from django.urls import path
 
-from . import views
+from . import collection_views, views
 
 app_name = "tcg_hunter"
 
 urlpatterns = [
-    path("", views.dashboard, name="dashboard"),
+    path("", views.home, name="home"),
+    path("colecoes/", collection_views.collection, name="collection"),
+    path("colecoes/modelo.csv", collection_views.collection_template, name="collection_template"),
+    path("monitoramento/", views.dashboard, name="dashboard"),
     path("monitoramento.csv", views.export_dashboard, name="export"),
     path("alertas/", views.alerts, name="alerts"),
     path("itens/novo/", views.add_item, name="add_item"),

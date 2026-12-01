@@ -211,3 +211,12 @@ class SyncState(models.Model):
     last_success = models.DateTimeField(null=True)
     message = models.CharField(max_length=240, blank=True)
     failed = models.BooleanField(default=False)
+
+
+class DeckSample(models.Model):
+    format = models.CharField(max_length=24, primary_key=True)
+    event_name = models.CharField(max_length=160)
+    event_date = models.DateField()
+    source_url = models.URLField(max_length=400, validators=[https_url])
+    deck_count = models.PositiveIntegerField()
+    usage = models.JSONField(default=dict)

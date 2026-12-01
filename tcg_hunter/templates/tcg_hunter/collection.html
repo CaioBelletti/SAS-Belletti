@@ -1,0 +1,80 @@
+{% extends "tcg_hunter/base.html" %}
+{% block hunter_title %}Analisar coleção{% endblock %}
+{% block hunter_content %}
+<header class="hunter-hero">
+  <div><h1>Analisar coleção</h1><p>Avalie o preço pedido, o potencial de giro e o teto de compra de um lote de cartas de Magic.</p></div>
+  <a class="hunter-button" href="{% url 'tcg_hunter:collection_template' %}">Baixar modelo CSV</a>
+</header>
+
+{% if result %}
+<section class="hunter-panel hunter-section">
+  <div class="hunter-panel-header"><div><h2>{{ result.verdict }}</h2><p>Projeção para {{ result.horizon }} dias com as vendas líquidas dos últimos 90 dias.</p></div></div>
+  <div class="hunter-metrics hunter-collection-metrics">
+    <article><span>Preço pedido</span><strong>{% if result.asking is not None %}R$ {{ result.asking|floatformat:2 }}{% else %}—{% endif %}</strong><small>{{ result.quantity }} cartas no lote</small></article>
+    <article><span>Teto de compra</span><strong>{% if result.ceiling is not None %}R$ {{ result.ceiling|floatformat:2 }}{% else %}—{% endif %}</strong><small>{{ result.projected }} de {{ result.quantity }} cartas com saída projetada no prazo</small></article>
+    <article><span>Receita líquida projetada</span><strong>{% if result.projected %}R$ {{ result.projected_net|floatformat:2 }}{% else %}—{% endif %}</strong><small>{{ result.valued }} de {{ result.quantity }} cartas com preço brasileiro identificado</small></article>
+    <article><span>Recuperação do investimento</span><strong>{% if result.recovery %}{{ result.recovery }} dias{% else %}Indeterminada{% endif %}</strong>
+    <small>{% if result.average_days %}Média estimada de {{ result.average_days }} dias para {{ result.timed_units }} cartas com histórico{% else %}Aguardando volume suficiente de vendas comparáveis{% endif %}</small></article>
+  </div>
+  {% if result.provider_failed or not result.local_allowed %}
+  <div class="hunter-empty">{% if result.provider_failed %}A consulta à Scryfall ficou incompleta. Revise as linhas identificadas e tente novamente mais tarde.{% endif %}{% if not result.local_allowed %} A estimativa de giro exige acesso ao catálogo e às vendas do SAS.{% endif %}</div>
+  {% endif %}
+</section>
+
+<section class="hunter-panel hunter-section">
+  <div class="hunter-panel-header"><div><h2>Cartas do lote</h2><p>O giro usa pelo menos três dias com vendas da mesma variante. O estoque atual entra na fila de venda.</p></div></div>
+  <div class="hunter-table-wrap"><table class="hunter-table">
+    <thead><tr><th scope="col">Carta</th><th scope="col">Valor unitário</th><th scope="col">Demanda e decks</th><th scope="col">Giro estimado</th></tr></thead>
+    <tbody>
+      {% for row in result.rows %}
+      <tr>
+        <td data-label="Carta"><strong>{{ row.qty }}× {% if row.url %}<a href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}</strong>
+          <small>{{ row.variant }}</small>{% if row.pending %}<small class="hunter-warning hunter-pill">{{ row.pending }}</small>{% endif %}</td>
+        <td data-label="Valor unitário">
+          {% if row.price %}{% if row.price.url %}<a href="{{ row.price.url }}" target="_blank" rel="noopener noreferrer">R$ {{ row.price.value|floatformat:2 }}</a>{% else %}<strong>R$ {{ row.price.value|floatformat:2 }}</strong>{% endif %}<small>{{ row.price.source }}</small>
+          {% else %}<small>Preço brasileiro a confirmar</small>{% endif %}
+          {% if row.reference is not None %}<small>Scryfall em BRL pela PTAX · R$ {{ row.reference|floatformat:2 }}</small>{% endif %}
+        </td>
+        <td data-label="Demanda e decks">{% if row.deck_rank %}<small>Commander · posição {{ row.deck_rank }} no EDHREC, via Scryfall</small>{% endif %}
+          {% for format, hits, total, day, source in row.decks %}<small><a href="{{ source }}" target="_blank" rel="noopener noreferrer">{{ format }} · {{ hits }}/{{ total }} listas</a> · {{ day|date:"d/m/Y" }}</small>{% endfor %}
+          {% if not row.decks and not row.deck_rank %}<small>Sem sinal nas fontes consultadas</small>{% endif %}
+        </td>
+        <td data-label="Giro estimado">
+          {% if row.sales %}<small>{{ row.sales.units }} vendidas em {{ row.sales.sale_days }} dias com vendas · {{ row.sales.stock }} em estoque</small>{% endif %}
+          {% if row.days_avg %}<strong>{{ row.days_avg }} dias em média</strong><small>Última unidade em {{ row.sale_days_last }} dias · saída de {{ row.projected_units }} no prazo com preço confirmado</small>
+            {% if row.days_avg <= 30 %}<small class="hunter-pill">Saída rápida estimada</small>{% elif row.days_avg > 90 %}<small class="hunter-pill hunter-warning">Giro acima de 90 dias</small>{% endif %}
+          {% else %}<small>Prazo indeterminado</small>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="hunter-panel-footer"><small>Magic Online · {{ result.sample_count }} amostras de eventos recentes. Os números indicam presença nas listas publicadas de cada evento.</small></div>
+</section>
+
+<section class="hunter-panel hunter-section">
+  <div class="hunter-panel-header"><div><h2>Resumo por edição</h2><p>Valor bruto pelas evidências de preço no Brasil.</p></div></div>
+  <div class="hunter-table-wrap"><table class="hunter-table">
+    <thead><tr><th scope="col">Edição</th><th scope="col">Cartas</th><th scope="col">Com preço</th><th scope="col">Saída no prazo</th><th scope="col">Valor bruto</th></tr></thead>
+    <tbody>{% for edition, subtotal in result.summary %}<tr>
+      <td data-label="Edição">{{ edition }}</td><td data-label="Cartas">{{ subtotal.quantity }}</td><td data-label="Com preço">{{ subtotal.priced }}</td>
+      <td data-label="Saída no prazo">{{ subtotal.estimated }}</td><td data-label="Valor bruto">{% if subtotal.priced %}R$ {{ subtotal.gross|floatformat:2 }}{% else %}—{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="hunter-panel hunter-form-panel hunter-collection-form">
+  <h2>Lista enviada pelo vendedor</h2>
+  <p class="hunter-form-info">Cole uma carta por linha. Para indicar a impressão, use o formato <code>2 Sol Ring (CMD) 261</code>. Se a lista tiver variantes diferentes, use o CSV para informar cada uma.</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form %}
+      <div {% if field.name == 'raw' or field.name == 'upload' %}class="hunter-collection-wide"{% endif %}>
+        {{ field.errors }}{{ field.label_tag }}{{ field }}
+      </div>
+    {% endfor %}
+    <button class="hunter-button hunter-primary" type="submit">Analisar lote</button>
+  </form>
+</section>
+{% endblock %}

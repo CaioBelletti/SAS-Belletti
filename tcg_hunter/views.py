@@ -46,7 +46,17 @@ def access(permission="view_item"):
 
 
 def navigation(request):
-    return {"hunter_visible": settings.TCG_HUNTER_ENABLED and request.user.has_perm("tcg_hunter.view_item")}
+    return {
+        "hunter_visible": settings.TCG_HUNTER_ENABLED and request.user.has_perm("tcg_hunter.view_item"),
+        "hunter_collections": settings.TCG_HUNTER_COLLECTIONS,
+    }
+
+
+@access()
+def home(request):
+    if settings.TCG_HUNTER_COLLECTIONS and not request.GET:
+        return redirect("tcg_hunter:collection")
+    return dashboard(request)
 
 
 def qualified(rows):

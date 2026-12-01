@@ -10,6 +10,7 @@ import ijson
 import requests
 
 from . import providers
+from .deck_samples import fetch_samples, save_samples
 from .imports import fetch_feed, save_observations
 from .models import FxRate, Item, Quote, SyncState
 from .ranking import refresh_alerts
@@ -92,6 +93,8 @@ def run_sources(force, *, scheduled):
 
     with providers.session() as client:
         step("PTAX", timedelta(hours=6), lambda: providers.ptax(client), persist_fx)
+        if settings.TCG_HUNTER_COLLECTIONS:
+            step("Magic Online", DAILY, lambda: fetch_samples(client), save_samples)
         if any(i.scryfall_id for i in items):
             step("Scryfall", DAILY, lambda: providers.scryfall(client, items, now), save_observations)
         if any(all(i.tcg_ids) for i in items):

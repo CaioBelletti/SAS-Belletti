@@ -48,7 +48,7 @@
 
             <div class="sidebar-nav">
             {% if hunter_visible %}
-            <a href="{% url 'tcg_hunter:dashboard' %}" class="nav-link {% if request.resolver_match.namespace == 'tcg_hunter' %}active{% endif %}">
+            <a href="{% url 'tcg_hunter:home' %}" class="nav-link {% if request.resolver_match.namespace == 'tcg_hunter' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
                 TCG Hunter
             </a>

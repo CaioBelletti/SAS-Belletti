@@ -177,3 +177,11 @@ html[data-workspace-theme=light] .hunter {
   .hunter-check-actions { grid-column: 2; }
   .hunter-check-actions:empty { display: none; }
 }
+
+.hunter-collection-metrics { margin: 0; padding: .85rem; }
+.hunter-collection-form { max-width: none; }
+.hunter-collection-form .hunter-collection-wide { grid-column: 1 / -1; }
+.hunter-collection-form textarea {
+  width: 100%; resize: vertical; min-height: 10rem; background: var(--h-surface-dark); color: var(--h-ink);
+  border: 1px solid var(--h-control-border); border-radius: 7px; padding: .7rem; font: inherit;
+}

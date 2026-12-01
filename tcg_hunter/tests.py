@@ -39,7 +39,7 @@ class CalculationTests(SimpleTestCase):
         self.assertIsNone(calculate(inputs).max_price)
 
 
-@override_settings(TCG_HUNTER_ENABLED=True)
+@override_settings(TCG_HUNTER_ENABLED=True, TCG_HUNTER_COLLECTIONS=False)
 class HunterTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -339,7 +339,7 @@ class HunterTests(TestCase):
         self.assertNotIn("condition", page.context["form"].initial)
         self.assertEqual(Item.objects.count(), 1)
 
-    @override_settings(TCG_HUNTER_SCHEDULER=True)
+    @override_settings(TCG_HUNTER_SCHEDULER=True, TCG_HUNTER_COLLECTIONS=False)
     @patch("tcg_hunter.providers.card_kingdom", return_value=([], []))
     @patch("tcg_hunter.providers.ptax", return_value=([], []))
     def test_manual_refresh_preserves_source_audit_and_worker_updates_heartbeat(self, ptax_fetch, ck_fetch):
