@@ -34,11 +34,19 @@ def current_fx(now=None):
     return {Currency.BRL: Decimal(1), **{currency: row.rate for currency, row in quotes.items()}}
 
 
+def domestic_freight(quote, route):
+    if quote.source == Quote.Source.CARD_KINGDOM and route.provider == route.Provider.US_CLOSER:
+        return route.cardkingdom_domestic
+    if quote.source == Quote.Source.INTERNATIONAL and quote.route_id == route.pk:
+        return quote.domestic_shipping
+    return None
+
+
 def comparison(item, buy, sale, rates):
     route = item.route
     rate = rates[buy.currency]
     route_fx = rates[route.currency]
-    domestic = route.cardkingdom_domestic if buy.source == Quote.Source.CARD_KINGDOM else buy.domestic_shipping
+    domestic = domestic_freight(buy, route)
     values = Inputs(
         buy.value, rate, sale.value, money(domestic * rate),
         money(route.international_shipping * route_fx), money(route.insurance * route_fx),
@@ -46,6 +54,14 @@ def comparison(item, buy, sale, rates):
         route.sale_fee, route.sale_expenses_brl, item.target_margin, item.minimum_profit,
     )
     return calculate(values), calculate(replace(values, duty_pct=Decimal(0), icms_pct=route.immunity_icms))
+
+
+@dataclass(frozen=True)
+class Check:
+    key: str
+    label: str
+    message: str
+    passed: bool
 
 
 @dataclass(frozen=True)
@@ -58,6 +74,10 @@ class Result:
     immunity: Scenario | None = None
     eligible: bool = False
     reason: str = ""
+    ready: bool = False
+    checks: tuple[Check, ...] = ()
+    foreign_brl: Decimal | None = None
+    gross_difference: Decimal | None = None
 
 
 def assess(item, quotes, rates, now):
@@ -70,32 +90,49 @@ def assess(item, quotes, rates, now):
     )
     reference = next((q for q in domestic if q.observed_at >= now - REFERENCE_AGE), None)
     references = [q for q in valid if q.source != Quote.Source.LIGA and q.observed_at >= now - REFERENCE_AGE]
-    foreign = next((q for q in references if q.basis == Quote.Basis.OFFER and q.observed_at >= offers_at), None)
-    if foreign is None:
-        foreign = next((q for q in references if q.basis == Quote.Basis.REFERENCE), None)
-    if not sale:
-        return Result(item, reference, foreign, reason="Oferta equivalente na LigaMagic pendente")
-    if not item.route or item.route.valid_until < timezone.localdate(now):
-        return Result(item, sale, foreign, reason="Perfil logístico com orçamento válido pendente")
-    candidates = [
-        q for q in references if q.basis == Quote.Basis.OFFER and q.observed_at >= offers_at
-        and (
-            q.source == Quote.Source.INTERNATIONAL
-            or q.source == Quote.Source.CARD_KINGDOM and item.route.provider == item.route.Provider.US_CLOSER
-            and item.route.cardkingdom_domestic is not None
-        )
-    ]
-    if not candidates:
-        return Result(item, sale, foreign, reason="Oferta internacional com frete confirmado pendente")
-    if item.route.currency not in rates or not any(q.currency in rates for q in candidates):
-        return Result(item, sale, foreign, reason="PTAX de fechamento atualizada pendente")
-    options = [
-        (q, *comparison(item, q, sale, rates))
-        for q in candidates if q.currency in rates
-    ]
-    buy, regular, immunity = max(options, key=lambda value: (value[1].profit, value[0].observed_at))
-    eligible = regular.profit > 0 and regular.profit >= item.minimum_profit and regular.margin >= item.target_margin
-    return Result(item, sale, buy, buy, regular, immunity, eligible, "" if eligible else "Abaixo da meta no cenário com impostos")
+    offers = [q for q in references if q.basis == Quote.Basis.OFFER and q.observed_at >= offers_at]
+    foreign = next(iter(offers), None) or next((q for q in references if q.basis == Quote.Basis.REFERENCE), None)
+    shown_sale = sale or reference
+
+    route = item.route
+    route_valid = bool(route and route.valid_until >= timezone.localdate(now))
+    candidates = [q for q in offers if route and domestic_freight(q, route) is not None]
+    priced = [q for q in candidates if q.currency in rates]
+    fx_ready = bool(route and route.currency in rates and priced)
+    foreign_message = "Oferta internacional com frete confirmado pendente"
+    if not route:
+        foreign_message = "Vincule a rota para conferir o frete da oferta internacional"
+    elif any(q.source == Quote.Source.CARD_KINGDOM for q in offers) and route.provider == route.Provider.US_CLOSER:
+        foreign_message = "Confirme o frete Card Kingdom até o endereço da USCloser"
+    checks = (
+        Check("liga", "Oferta na LigaMagic", "Oferta equivalente na LigaMagic pendente", bool(sale)),
+        Check("route", "Orçamento logístico", "Perfil logístico com orçamento válido pendente", route_valid),
+        Check("buy", "Oferta internacional e frete", foreign_message, bool(candidates)),
+        Check("fx", "Câmbio PTAX", "PTAX de fechamento atualizada pendente" if candidates else
+              "O câmbio será conferido a partir das moedas da oferta e da rota", fx_ready),
+    )
+
+    buy = None
+    regular = immunity = None
+    ready = all(check.passed for check in checks)
+    if ready:
+        options = [(q, *comparison(item, q, sale, rates)) for q in priced]
+        buy, regular, immunity = max(options, key=lambda value: (value[1].profit, value[0].observed_at))
+        foreign = buy
+    foreign_brl = money(foreign.value * rates[foreign.currency]) if foreign and foreign.currency in rates else None
+    difference = shown_sale.value - foreign_brl if shown_sale and foreign_brl is not None else None
+    eligible = bool(item.active and regular and regular.profit > 0 and
+                    regular.profit >= item.minimum_profit and regular.margin >= item.target_margin)
+    reason = "Monitoramento pausado"
+    if item.active:
+        reason = next((check.message for check in checks if not check.passed), "")
+        if ready and not eligible:
+            reason = "Abaixo da meta no cenário com impostos"
+    return Result(
+        item=item, sale=shown_sale, foreign=foreign, buy=buy, regular=regular, immunity=immunity,
+        eligible=eligible, reason=reason, ready=ready, checks=checks, foreign_brl=foreign_brl,
+        gross_difference=difference,
+    )
 
 
 def results(items, now=None):

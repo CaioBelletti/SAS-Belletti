@@ -14,11 +14,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .calculation import Inputs, calculate
-from .imports import CSV_COLUMNS, parse_csv, quote_from_evidence, save_observations
+from .imports import CSV_COLUMNS, ROUTE_COLUMN, parse_csv, quote_from_evidence, save_observations
 from .models import Alert, Currency, FxRate, Item, Quote, Route, SyncState
 from .providers import card_kingdom, ptax, scryfall
 from .ranking import refresh_alerts, results
-from .sync import sync
+from .sync import WORKER_HEARTBEAT, request_refresh, sync
 
 
 class CalculationTests(SimpleTestCase):
@@ -64,6 +64,7 @@ class HunterTests(TestCase):
             value=value or (D("200") if liga else D("4")), domestic_shipping=None if liga else D("0"),
             url="https://www.ligamagic.com.br/?view=oferta-teste" if liga else "https://example.com/offer",
             observed_at=at or timezone.now() - timedelta(minutes=1), available=available,
+            route=None if liga else self.route,
         )
 
     def test_access_flag_and_django_permissions(self):
@@ -263,3 +264,123 @@ class HunterTests(TestCase):
         sync(force=True)
         self.assertTrue(SyncState.objects.get(source="PTAX").failed)
         self.assertEqual(FxRate.objects.filter(currency="EUR").count(), 1)
+
+    def test_legacy_or_another_route_cannot_supply_freight_to_the_ranking(self):
+        sale = self.evidence(Quote.Source.LIGA)
+        buy = self.evidence(Quote.Source.INTERNATIONAL)
+        buy.route = None
+        save_observations([sale, buy])
+        self.assertIn("frete confirmado", results([self.item])[0].reason)
+        save_observations([self.evidence(Quote.Source.INTERNATIONAL, at=timezone.now() - timedelta(seconds=30))])
+        self.assertTrue(results([self.item])[0].eligible)
+        another_route = Route.objects.create(
+            name="Rota alternativa de teste", provider=Route.Provider.ZENMARKET, currency="JPY",
+            international_shipping=D("1"), service_fee=D("1"), sale_fee=D("10"), icms=D("17"),
+            evidence_url="https://zenmarket.jp/pt/fees.aspx", valid_until=timezone.localdate(),
+        )
+        self.item.route = another_route
+        result = results([self.item])[0]
+        self.assertFalse(result.eligible)
+        self.assertEqual(result.foreign_brl, D("20"))
+        self.assertEqual(result.gross_difference, D("180"))
+        self.assertEqual([check.key for check in result.checks if not check.passed], ["buy", "fx"])
+
+    def test_csv_route_is_exact_and_old_columns_remain_supported(self):
+        first = [self.item.key, self.item.variant, "4.10", "USD", "1.20", "https://example.com/product",
+                 (timezone.now() - timedelta(minutes=1)).isoformat(), "offer", "1"]
+        stream = StringIO()
+        writer = csv.writer(stream)
+        writer.writerow((*CSV_COLUMNS, ROUTE_COLUMN))
+        writer.writerow([*first, self.route.name])
+        quotes = parse_csv(stream.getvalue().encode(), Quote.Source.INTERNATIONAL)
+        self.assertEqual(quotes[0].route_id, self.route.pk)
+        with self.assertRaisesMessage(ValidationError, "perfil logístico diverge"):
+            parse_csv(stream.getvalue().replace(self.route.name, "rota desconhecida").encode(), Quote.Source.INTERNATIONAL)
+
+    def test_dashboard_export_filters_paused_and_quotes_spreadsheet_formulas(self):
+        self.item.name = "=1+1"
+        self.item.active = False
+        self.item.save(update_fields=["name", "active"])
+        self.client.force_login(self.admin)
+        export_url = reverse("tcg_hunter:export")
+        active = list(csv.reader(StringIO(self.client.get(export_url).content.decode("utf-8-sig"))))
+        self.assertEqual(len(active), 1)
+        paused = list(csv.reader(StringIO(self.client.get(f"{export_url}?status=paused").content.decode("utf-8-sig"))))
+        self.assertEqual(paused[1][1], "'=1+1")
+        self.assertContains(self.client.get(reverse("tcg_hunter:dashboard"), {"status": "paused"}), "Monitoramento pausado")
+
+    def test_quote_renewal_links_and_series_show_only_comparable_prices(self):
+        at = timezone.now() - timedelta(hours=1)
+        sale = self.evidence(Quote.Source.LIGA, at=at)
+        save_observations([sale, self.evidence(Quote.Source.LIGA, value=D("180"), at=at - timedelta(minutes=3)),
+                           self.evidence(Quote.Source.INTERNATIONAL, at=at - timedelta(minutes=1))])
+        self.client.force_login(self.admin)
+        detail = self.client.get(reverse("tcg_hunter:item", args=[self.item.pk]), {"fonte": "liga", "moeda": "BRL"})
+        self.assertContains(detail, "Menor preço observado por dia")
+        self.assertEqual(detail.context["series"]["rows"][-1]["value"], D("180"))
+        self.assertContains(detail, "Diferença bruta")
+        renewed = self.client.get(reverse("tcg_hunter:add_quote", args=[self.item.pk]), {"observacao": sale.pk or self.item.quotes.first().pk})
+        self.assertContains(renewed, "Registrar cotação")
+        self.assertEqual(renewed.context["form"].initial["source"], Quote.Source.LIGA)
+
+    @patch("tcg_hunter.views.lookup_printing")
+    def test_exact_printing_lookup_populates_item_without_adding_inventory(self, lookup):
+        lookup.return_value = {
+            "name": "Sol Ring", "set": "cmd", "set_name": "Commander",
+            "collector_number": "261", "lang": "en", "finishes": ["nonfoil"],
+            "id": "71357a3d-9a9f-4ec6-8e01-1966b220206c",
+        }
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("tcg_hunter:add_item"),
+                               {"buscar_impressao": "1", "edicao": "CMD", "numero": "261", "idioma": "en"})
+        self.assertContains(page, "Consultar impressão")
+        self.assertEqual(page.context["form"].initial["name"], "Sol Ring")
+        self.assertEqual(page.context["form"].initial["scryfall_id"], lookup.return_value["id"])
+        self.assertNotIn("condition", page.context["form"].initial)
+        self.assertEqual(Item.objects.count(), 1)
+
+    @override_settings(TCG_HUNTER_SCHEDULER=True)
+    @patch("tcg_hunter.providers.card_kingdom", return_value=([], []))
+    @patch("tcg_hunter.providers.ptax", return_value=([], []))
+    def test_manual_refresh_preserves_source_audit_and_worker_updates_heartbeat(self, ptax_fetch, ck_fetch):
+        previous = timezone.now() - timedelta(minutes=20)
+        SyncState.objects.create(source="PTAX", last_attempt=previous, last_success=previous)
+        self.assertTrue(request_refresh())
+        self.assertFalse(request_refresh())
+        self.assertEqual(SyncState.objects.get(source="PTAX").last_attempt, previous)
+        sync(scheduled=True)
+        self.assertEqual(ptax_fetch.call_count, 1)
+        self.assertGreater(SyncState.objects.get(source=WORKER_HEARTBEAT).last_success, previous)
+        sync(scheduled=True)
+        self.assertEqual(ptax_fetch.call_count, 1)
+
+    def test_configure_logistics_from_item_assigns_route(self):
+        self.client.force_login(self.admin)
+        add_url = reverse("tcg_hunter:add_route")
+        response = self.client.post(f"{add_url}?item={self.item.pk}", {
+            "name": "Frete unitário do teste", "provider": "uscloser", "currency": "USD",
+            "cardkingdom_domestic": "0", "international_shipping": "3", "insurance": "0",
+            "service_fee": "1", "other_cost_brl": "0", "fx_fee": "0", "sale_fee": "10",
+            "sale_expenses_brl": "0", "duty": "60", "icms": "17", "immunity_icms": "0",
+            "evidence_url": "https://www.uscloser.com/pt/terms-and-policies",
+            "valid_until": timezone.localdate().isoformat(),
+        })
+        self.assertRedirects(response, reverse("tcg_hunter:item", args=[self.item.pk]), fetch_redirect_response=False)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.route.name, "Frete unitário do teste")
+
+    def test_csv_template_for_item_and_brazilian_spreadsheet_input(self):
+        self.client.force_login(self.admin)
+        url = reverse("tcg_hunter:csv_template")
+        response = self.client.get(url, {"item": self.item.pk})
+        decoded = response.content.decode("utf-8-sig")
+        header, fields = list(csv.reader(StringIO(decoded)))
+        self.assertEqual(header[-1], ROUTE_COLUMN)
+        self.assertEqual(fields[:3], [self.item.key, self.item.variant, ""])
+        fields[2] = "1.420,55"
+        fields[5] = "https://www.ligamagic.com.br/?view=teste"
+        fields[6] = (timezone.now() - timedelta(minutes=1)).isoformat()
+        stream = StringIO()
+        csv.writer(stream, delimiter=";").writerows([header, fields])
+        quote, = parse_csv(stream.getvalue().encode(), Quote.Source.LIGA)
+        self.assertEqual(quote.value, D("1420.55"))

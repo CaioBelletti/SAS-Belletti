@@ -1,4 +1,5 @@
 {% extends "tcg_hunter/base.html" %}
+{% load l10n %}
 {% block hunter_title %}{{ item.name }}{% endblock %}
 {% block hunter_content %}
 <header class="hunter-hero">
@@ -10,7 +11,32 @@
   </div>
 </header>
 <section class="hunter-panel hunter-section">
-  <div class="hunter-panel-header"><div><h2>Comparação de revenda</h2><p>{% if not item.active %}Monitoramento pausado.{% elif result.reason %}{{ result.reason }}.{% else %}A projeção com tributação atende à meta de margem e lucro.{% endif %}</p></div><a href="{% url 'tcg_hunter:simulator' %}?item={{ item.pk }}">Abrir simulador</a></div>
+  <div class="hunter-panel-header"><div><h2>Comparação de revenda</h2><p>{% if result.reason %}{{ result.reason }}.{% else %}A projeção com tributação atende à meta de margem e lucro.{% endif %}</p></div><a href="{% url 'tcg_hunter:simulator' %}?item={{ item.pk }}">Abrir simulador</a></div>
+  <dl class="hunter-quote-summary">
+    <div><dt>Internacional</dt><dd>{% if result.foreign %}<a href="{{ result.foreign.url }}" target="_blank" rel="noopener noreferrer">{{ result.foreign.currency }} {{ result.foreign.value|floatformat:2 }}</a><small>{{ result.foreign.get_source_display }} · {{ result.foreign.observed_at|date:"d/m/Y H:i" }} · {{ result.foreign.get_basis_display }}{% if result.foreign_brl is not None %} · R$ {{ result.foreign_brl|floatformat:2 }} pela PTAX{% endif %}</small>{% else %}—{% endif %}</dd></div>
+    <div><dt>LigaMagic</dt><dd>{% if result.sale %}<a href="{{ result.sale.url }}" target="_blank" rel="noopener noreferrer">R$ {{ result.sale.value|floatformat:2 }}</a><small>{{ result.sale.observed_at|date:"d/m/Y H:i" }} · {% if result.sale.basis == 'offer' and not result.checks.0.passed %}Cotação vencida para o ranking{% else %}{{ result.sale.get_basis_display }}{% endif %}</small>{% else %}—{% endif %}</dd></div>
+    <div><dt>Diferença bruta</dt><dd>{% if result.gross_difference is not None %}R$ {{ result.gross_difference|floatformat:2 }}<small>Antes de fretes, impostos e taxas</small>{% else %}—{% endif %}</dd></div>
+  </dl>
+  <ul class="hunter-checks">
+    {% for check in result.checks %}
+    <li>
+      <span class="hunter-indicator {% if not check.passed %}hunter-warning{% endif %}">{% if check.passed %}Conferido{% else %}Pendente{% endif %}</span>
+      <div><strong>{{ check.label }}</strong>{% if not check.passed %}<small>{{ check.message }}.</small>{% endif %}</div>
+      <div class="hunter-check-actions">
+        {% if check.key == 'liga' %}
+          <a href="{{ liga_url }}" target="_blank" rel="noopener noreferrer">Abrir LigaMagic</a>
+          {% if perms.tcg_hunter.add_quote %}<a href="{% url 'tcg_hunter:add_quote' item.pk %}?fonte=liga">Registrar cotação</a>{% endif %}
+        {% elif check.key == 'route' %}
+          {% if item.route and perms.tcg_hunter.change_route %}<a href="{% url 'tcg_hunter:edit_route' item.route_id %}">{{ item.route.name }}</a>
+          {% elif item.route %}<span>{{ item.route.name }}</span>
+          {% elif perms.tcg_hunter.add_route and perms.tcg_hunter.change_item %}<a href="{% url 'tcg_hunter:add_route' %}?item={{ item.pk }}">Cadastrar e vincular</a>{% endif %}
+        {% elif check.key == 'buy' and not check.passed and perms.tcg_hunter.add_quote %}
+          <a href="{% url 'tcg_hunter:add_quote' item.pk %}?fonte=intl">Registrar oferta externa</a>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
   {% if result.regular %}
   <div class="hunter-two">
     {% include "tcg_hunter/scenario.html" with title="Com tributação" scenario=result.regular currency=result.buy.currency %}
@@ -19,19 +45,30 @@
   {% endif %}
 </section>
 <section class="hunter-panel hunter-section">
-  <div class="hunter-panel-header"><div><h2>Histórico de preços</h2><p>Cotações unitárias na moeda da fonte. Código para importação <code>{{ item.key }}</code>.</p></div></div>
+  <div class="hunter-panel-header"><div><h2>Histórico de preços</h2><p>Cotações unitárias na moeda da fonte. Código para importação <code>{{ item.key }}</code>.</p></div>{% if perms.tcg_hunter.add_quote %}<a class="hunter-export" href="{% url 'tcg_hunter:csv_template' %}?item={{ item.pk }}">Modelo CSV do item</a>{% endif %}</div>
   <form class="hunter-filters" method="get">
     <div><label for="history-source">Fonte</label><select id="history-source" name="fonte"><option value="">Todas</option>{% for value, label in sources %}<option value="{{ value }}" {% if source == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     <div><label for="history-currency">Moeda</label><select id="history-currency" name="moeda"><option value="">Todas</option><option {% if currency == 'BRL' %}selected{% endif %}>BRL</option><option {% if currency == 'USD' %}selected{% endif %}>USD</option><option {% if currency == 'EUR' %}selected{% endif %}>EUR</option><option {% if currency == 'JPY' %}selected{% endif %}>JPY</option></select></div>
     <button type="submit" class="hunter-button">Filtrar</button>
   </form>
+  {% if series %}
+  <figure class="hunter-series">
+    <figcaption><strong>Menor preço observado por dia</strong><small>{{ series.source }} · {{ series.currency }} · {{ series.basis }} · últimos 30 dias, até 14 dias com cotação</small></figcaption>
+    <ul>{% for point in series.rows %}<li>
+      <time datetime="{{ point.day|date:'Y-m-d' }}">{{ point.day|date:"d/m" }}</time>
+      <meter min="0" max="{{ series.max|unlocalize }}" value="{{ point.value|unlocalize }}" aria-label="{{ series.currency }} {{ point.value|floatformat:2 }} em {{ point.day|date:'d/m' }}"></meter>
+      <span>{{ point.value|floatformat:2 }}</span>
+    </li>{% endfor %}</ul>
+  </figure>
+  {% endif %}
   {% if panel %}<div class="hunter-table-wrap"><table class="hunter-table">
-    <thead><tr><th scope="col">Data da observação</th><th scope="col">Fonte</th><th scope="col">Preço</th><th scope="col">Situação</th></tr></thead>
+    <thead><tr><th scope="col">Data da observação</th><th scope="col">Fonte</th><th scope="col">Preço</th><th scope="col">Situação</th>{% if perms.tcg_hunter.add_quote %}<th scope="col">Ação</th>{% endif %}</tr></thead>
     <tbody>{% for quote in panel %}<tr>
       <td data-label="Data">{{ quote.observed_at|date:"d/m/Y H:i" }}</td>
-      <td data-label="Fonte"><a href="{{ quote.url }}" target="_blank" rel="noopener noreferrer">{{ quote.get_source_display }}</a></td>
+      <td data-label="Fonte"><a href="{{ quote.url }}" target="_blank" rel="noopener noreferrer">{{ quote.get_source_display }}</a>{% if quote.route %}<small>{{ quote.route.name }}</small>{% endif %}</td>
       <td data-label="Preço">{{ quote.currency }} {{ quote.value|floatformat:2 }}</td>
       <td data-label="Situação">{% if quote.available %}{{ quote.get_basis_display }}{% else %}Retirada / sem estoque{% endif %}</td>
+      {% if perms.tcg_hunter.add_quote %}<td data-label="Ação">{% if quote.source == 'liga' or quote.source == 'intl' %}<a href="{% url 'tcg_hunter:add_quote' item.pk %}?observacao={{ quote.pk }}">Nova observação</a>{% else %}—{% endif %}</td>{% endif %}
     </tr>{% endfor %}</tbody>
   </table></div>{% else %}<div class="hunter-empty">Nenhuma cotação corresponde aos filtros.</div>{% endif %}
   {% include "tcg_hunter/pagination.html" %}

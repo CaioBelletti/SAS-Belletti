@@ -6,6 +6,7 @@ app_name = "tcg_hunter"
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("monitoramento.csv", views.export_dashboard, name="export"),
     path("alertas/", views.alerts, name="alerts"),
     path("itens/novo/", views.add_item, name="add_item"),
     path("itens/<int:pk>/", views.item_detail, name="item"),

@@ -150,3 +150,30 @@ html[data-workspace-theme=light] .hunter {
 }
 
 .hunter-messages p { background: var(--h-positive-bg); border: 1px solid var(--h-line); border-radius: 7px; color: var(--h-ink); padding: .55rem .75rem; margin-bottom: .65rem; }
+
+.hunter-export { white-space: nowrap; }
+.hunter-quote-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 0; padding: .85rem 1rem; }
+.hunter-quote-summary > div { background: var(--h-surface-dark); border: 1px solid var(--h-line); border-radius: 7px; padding: .75rem; }
+.hunter-quote-summary dt { font-size: .78rem; color: var(--h-muted); }
+.hunter-quote-summary dd { font-weight: 700; margin: .3rem 0 0; overflow-wrap: anywhere; }
+.hunter-quote-summary small { font-weight: 400; }
+.hunter-checks { padding: 0 1rem; margin: 0; list-style: none; }
+.hunter-checks li { display: grid; align-items: start; grid-template-columns: 6rem minmax(0, 1fr) auto; gap: .6rem; padding: .72rem 0; border-top: 1px solid var(--h-line); }
+.hunter-checks .hunter-indicator { justify-self: start; }
+.hunter-checks strong { font-size: .86rem; }
+.hunter-check-actions { display: flex; flex-wrap: wrap; gap: .45rem .7rem; font-size: .8rem; }
+.hunter-series { margin: 0; padding: .85rem 1rem; border-bottom: 1px solid var(--h-line); }
+.hunter-series ul { list-style: none; margin: .55rem 0 0; padding: 0; display: grid; gap: .28rem; }
+.hunter-series li { display: grid; align-items: center; grid-template-columns: 3rem minmax(0, 1fr) minmax(4rem, auto); gap: .45rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.hunter-series li span { text-align: right; }
+.hunter-series meter { width: 100%; height: 12px; }
+.hunter-series meter::-webkit-meter-bar { background: var(--h-surface-dark); border: 0; border-radius: 4px; }
+.hunter-series meter::-webkit-meter-optimum-value { background: var(--h-accent); border-radius: 4px; }
+.hunter-series meter::-moz-meter-bar { background: var(--h-accent); border-radius: 4px; }
+.hunter-lookup-result { margin-top: .75rem !important; }
+@media (max-width: 680px) {
+  .hunter-quote-summary { grid-template-columns: 1fr; }
+  .hunter-checks li { grid-template-columns: 5rem minmax(0, 1fr); }
+  .hunter-check-actions { grid-column: 2; }
+  .hunter-check-actions:empty { display: none; }
+}

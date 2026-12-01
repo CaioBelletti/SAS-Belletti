@@ -5,9 +5,20 @@
   <a class="hunter-back" href="{% if item %}{% url 'tcg_hunter:item' item.pk %}{% else %}{% url back %}{% endif %}">← Voltar</a>
   <h1>{{ title }}</h1>{% if description %}<p>{{ description }}</p>{% endif %}
 </div></header>
+{% if lookup %}
+<section class="hunter-panel hunter-form-panel hunter-section" aria-labelledby="hunter-lookup-heading">
+  <h2 id="hunter-lookup-heading">Buscar impressão na Scryfall</h2>
+  <form method="get">
+    <input type="hidden" name="buscar_impressao" value="1">
+    {{ lookup.as_div }}
+    <button class="hunter-button" type="submit">Consultar impressão</button>
+  </form>
+  {% if printing %}<p class="hunter-lookup-result">{{ printing.name }} · {{ printing.set_name }} · {{ printing.collector_number }} · {{ printing.lang }}. Confira os campos abaixo e informe a condição.</p>{% endif %}
+</section>
+{% endif %}
 <div class="hunter-panel hunter-form-panel">
   {% if operators %}<div class="hunter-form-info">Consulte as tarifas vigentes. {% for name, url in operators.items %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{% if name == 'uscloser' %}USCloser{% else %}ZenMarket{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
-  {% if extra == 'csv' %}<div class="hunter-form-info"><a href="{% url 'tcg_hunter:csv_template' %}">Baixar modelo CSV</a><p>Use código e variante exatamente como no cadastro. Os valores usam ponto decimal, e a data usa ISO 8601 com fuso horário. Em <code>tipo</code>, use <code>reference</code> ou <code>offer</code>. Em <code>disponivel</code>, use 1 para disponível ou 0 para retirada.</p></div>{% endif %}
+  {% if extra == 'csv' %}<div class="hunter-form-info"><a href="{% url 'tcg_hunter:csv_template' %}">Baixar modelo CSV</a><p>Use código e variante exatamente como no cadastro. Aceita CSV separado por vírgula ou ponto e vírgula. Os valores admitem ponto ou vírgula decimal. A data usa ISO 8601 com fuso horário. Em <code>tipo</code>, use <code>reference</code> ou <code>offer</code>. Em <code>disponivel</code>, use 1 para disponível ou 0 para retirada. Para ranquear ofertas externas, inclua o nome exato do perfil de frete em <code>rota</code>.</p></div>{% endif %}
   <form method="post" {% if form.is_multipart %}enctype="multipart/form-data"{% endif %}>
     {% csrf_token %}{{ form.as_div }}
     <button class="hunter-button hunter-primary" type="submit">Salvar</button>

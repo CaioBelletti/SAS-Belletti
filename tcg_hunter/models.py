@@ -147,6 +147,7 @@ class Quote(models.Model):
     value = models.DecimalField(max_digits=12, decimal_places=2, validators=[POSITIVE])
     domestic_shipping = models.DecimalField("Frete até o redirecionador, na moeda da oferta", max_digits=12, decimal_places=2, null=True, blank=True, validators=[NONNEGATIVE])
     url = models.URLField(max_length=500, validators=[https_url])
+    route = models.ForeignKey(Route, verbose_name="Perfil do frete confirmado", on_delete=models.PROTECT, null=True, blank=True)
     observed_at = models.DateTimeField()
     available = models.BooleanField(default=True)
     entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
@@ -158,6 +159,8 @@ class Quote(models.Model):
             url = urlsplit(self.url)
             if self.currency != Currency.BRL or url.hostname not in LIGA_HOSTS or (url.path in ("", "/") and not url.query):
                 raise ValidationError("Informe BRL e um link da cotação ou do produto na LigaMagic.")
+        if self.route_id and self.source != self.Source.INTERNATIONAL:
+            raise ValidationError("Associe o frete confirmado somente a uma oferta internacional externa.")
         if self.source == self.Source.INTERNATIONAL:
             if self.currency not in FOREIGN or self.domestic_shipping is None:
                 raise ValidationError("Informe moeda estrangeira e frete doméstico, usando zero quando for grátis.")

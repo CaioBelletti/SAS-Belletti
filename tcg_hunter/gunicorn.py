@@ -25,7 +25,7 @@ def post_worker_init(worker):
         while not stop.wait(30):
             try:
                 close_old_connections()
-                sync()
+                sync(scheduled=True)
             except Exception:
                 worker.log.exception("Falha no ciclo do TCG Hunter.")
             finally:

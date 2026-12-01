@@ -28,7 +28,19 @@ class ItemForm(forms.ModelForm):
         }
 
 
+class PrintingLookupForm(forms.Form):
+    edicao = forms.RegexField(label="Código da edição", regex=r"^[a-zA-Z0-9]{2,10}$", max_length=10)
+    numero = forms.RegexField(label="Número de coleção", regex=r"^[\w★☆†–-]+$", max_length=25)
+    idioma = forms.RegexField(label="Idioma da impressão", regex=r"^[a-zA-Z-]{2,12}$", max_length=12, initial="en")
+
+
 class RouteForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            for field in ("provider", "currency"):
+                self.fields[field].disabled = True
+
     class Meta:
         model = Route
         fields = "__all__"
@@ -51,15 +63,17 @@ class EvidenceForm(forms.Form):
     currency = forms.ChoiceField(label="Moeda", choices=Currency)
     domestic_shipping = forms.DecimalField(label="Frete até o redirecionador, na moeda da oferta", required=False,
         min_value=0, max_digits=12, decimal_places=2, help_text="Para oferta internacional, informe zero se o frete for grátis.")
+    route = forms.ModelChoiceField(label="Perfil do frete confirmado", queryset=Route.objects.all(), required=False,
+        help_text="Preencha para usar uma oferta internacional no ranking desse perfil.")
     url = forms.URLField(label="Link do anúncio ou da consulta", max_length=500, assume_scheme="https")
-    observed_at = forms.DateTimeField(label="Data e hora da consulta (Brasília)", input_formats=["%Y-%m-%dT%H:%M"],
-        widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local"}))
+    observed_at = forms.DateTimeField(label="Data e hora da consulta (Brasília)", input_formats=["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"],
+        widget=forms.DateTimeInput(format="%Y-%m-%dT%H:%M:%S", attrs={"type": "datetime-local", "step": 1}))
     available = forms.BooleanField(label="Preço disponível", required=False, initial=True)
     confirmed = forms.BooleanField(label="Conferi a variante e a quantidade unitária. Para oferta externa, conferi o frete da rota selecionada.")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["observed_at"].initial = timezone.localtime().replace(second=0, microsecond=0)
+        self.fields["observed_at"].initial = timezone.localtime().replace(microsecond=0)
         self.fields["url"].help_text = f"Para LigaMagic, use um link de {LIGA_URL}"
 
 

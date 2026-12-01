@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import ijson
 import requests
+from django.core.cache import cache
 from django.utils import timezone
 
 from .models import Currency, Item, Quote
@@ -96,8 +97,42 @@ def ptax(client):
     return rows, errors
 
 
+SCRYFALL_LOOKUP_COOLDOWN = "hunter:scryfall:cooldown"
+
+
+def lookup_printing(edition, number, language):
+    edition, language = edition.lower(), language.lower()
+    segments = "/".join(quote(part, safe="") for part in (edition, number, language))
+    key = f"hunter:printing:{segments}"
+    found = cache.get(key)
+    if found:
+        return found
+    if cache.get(SCRYFALL_LOOKUP_COOLDOWN):
+        raise ProviderError("A Scryfall pediu uma pausa nas consultas. Tente mais tarde.")
+    if not cache.add("hunter:scryfall:lookup", True, 1):
+        raise ProviderError("Aguarde um segundo para consultar outra impressão.")
+    with session() as client:
+        try:
+            card = get_json(client, f"https://api.scryfall.com/cards/{segments}")
+        except ProviderError as exc:
+            if "HTTP 429" in str(exc):
+                cache.set(SCRYFALL_LOOKUP_COOLDOWN, True, 900)
+            if "HTTP 404" in str(exc):
+                raise ProviderError("Impressão não encontrada. Confira edição, número e idioma.") from exc
+            raise
+    if (
+        card["set"].lower() != edition or card["lang"].lower() != language
+        or card["collector_number"].casefold() != number.casefold() or "paper" not in card["games"]
+    ):
+        raise ProviderError("A Scryfall não retornou a impressão física informada.")
+    cache.set(key, card, 3600)
+    return card
+
+
 def scryfall(client, items, now):
     rows, errors = [], []
+    if cache.get(SCRYFALL_LOOKUP_COOLDOWN):
+        return rows, ["pausa solicitada pela Scryfall"]
     requested = defaultdict(list)
     for item in items:
         if item.scryfall_id:
@@ -123,6 +158,7 @@ def scryfall(client, items, now):
                         rows.append(observation(item, Quote.Source.SCRYFALL, field, currency, value, card["scryfall_uri"], at))
         except ProviderError as exc:
             if "HTTP 429" in str(exc):
+                cache.set(SCRYFALL_LOOKUP_COOLDOWN, True, 900)
                 errors.append("limite HTTP 429")
                 break
             errors.extend(item.key for item in variants)
