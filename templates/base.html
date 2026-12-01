@@ -47,6 +47,12 @@
             {% endif %}
 
             <div class="sidebar-nav">
+            {% if studio_visible %}
+            <a href="{% url 'belletti_studio' %}" class="nav-link">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3zM3 8h2m14 0h2M3 16h2m14 0h2"/></svg>
+                Estúdio de Reels
+            </a>
+            {% endif %}
             {% if hunter_visible %}
             <a href="{% url 'tcg_hunter:home' %}" class="nav-link {% if request.resolver_match.namespace == 'tcg_hunter' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>

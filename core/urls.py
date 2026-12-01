@@ -14,7 +14,7 @@ admin.site.site_header = "Belletti Cards Universe"
 admin.site.site_title = "Belletti Cards Universe"
 admin.site.index_title = "Painel administrativo"
 
-from core import registration_views, operations_views
+from core import registration_views, operations_views, studio_views
 
 urlpatterns = [
     path("financeiro/movimentacoes-caixa/", operations_views.screen, {"kind":"caixa"}, name="workspace_caixa"),
@@ -39,6 +39,7 @@ urlpatterns = [
     path("backup/", baixar_backup, name="backup"),
     path("relatorios/", include("relatorios.urls")),
     path("pdv/", include("vendas.urls")),
+    path("estudio/", studio_views.studio, name="belletti_studio"),
     path("tcg-hunter/", include("tcg_hunter.urls")),
     path("suprimentos/", include("suprimentos.urls")),
     path("financeiro/", include("financeiro.urls")),

@@ -1,0 +1,10 @@
+MediaBunny 1.66.5 (MPL 2.0), by Vanilagy and contributors.
+Unmodified npm browser bundle, distributed with its license.
+Corresponding source and build scripts: https://github.com/Vanilagy/mediabunny/tree/v1.66.5
+Source package: https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.5.tgz
+
+@mediabunny/aac-encoder 1.66.5 (MPL 2.0), by Vanilagy and contributors.
+This load-on-demand browser bundle embeds FFmpeg's AAC encoder (LGPL 2.1 or later).
+Source and build instructions: https://github.com/Vanilagy/mediabunny/tree/v1.66.5/packages/aac-encoder
+Upstream FFmpeg source: https://github.com/FFmpeg/FFmpeg
+Source package: https://registry.npmjs.org/@mediabunny/aac-encoder/-/aac-encoder-1.66.5.tgz

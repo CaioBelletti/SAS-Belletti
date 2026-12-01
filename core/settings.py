@@ -114,6 +114,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "tcg_hunter.views.navigation",
+                "core.studio_views.studio_navigation",
             ],
         },
     },
@@ -207,3 +208,7 @@ TCG_HUNTER_OFFERS_FEED_URL = config("TCG_HUNTER_OFFERS_FEED_URL", default="")
 TCG_HUNTER_OFFERS_FEED_TOKEN = config("TCG_HUNTER_OFFERS_FEED_TOKEN", default="")
 
 TCG_HUNTER_COLLECTIONS = config("TCG_HUNTER_COLLECTIONS", default=config("BELLETTI_HOMOLOGACAO", default="") == "1", cast=bool)
+
+BELLETTI_STUDIO_ENABLED = config(
+    "BELLETTI_STUDIO_ENABLED", default=config("BELLETTI_HOMOLOGACAO", default="") == "1", cast=bool,
+)

@@ -1,0 +1,155 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111015">
+    <title>Estúdio de Reels · Belletti</title>
+    <link rel="icon" href="{% static 'images/logo-icone.png' %}">
+    <link rel="stylesheet" href="{% static 'studio/editor.css' %}">
+    <script type="importmap">{"imports":{"mediabunny":"{% static 'studio/vendor/mediabunny-1.66.5.js' %}"}}</script>
+    <script type="module" src="{% static 'studio/editor.js' %}"></script>
+</head>
+<body>
+<main class="studio" id="reel-studio"
+      data-user="{{ request.user.pk }}"
+      data-model="{% static 'studio/project.js' %}"
+      data-renderer="{% static 'studio/render.js' %}"
+      data-media-engine="{% static 'studio/vendor/mediabunny-1.66.5.js' %}"
+      data-aac-engine="{% static 'studio/vendor/aac-encoder-1.66.5.js' %}">
+    <header class="workspace-bar">
+        <a class="return" href="{% url 'relatorios:dashboard' %}" aria-label="Voltar ao SAS Belletti">
+            <img src="{% static 'images/logo-icone.png' %}" width="34" height="34" alt="">
+        </a>
+        <div class="brand">
+            <h1>Estúdio de Reels</h1>
+            <span>SAS Belletti</span>
+        </div>
+        <div class="project-controls">
+            <label class="sr-only" for="project-select">Projetos neste navegador</label>
+            <select id="project-select"><option>Carregando projetos</option></select>
+            <button id="new-project" class="icon-button" type="button" aria-label="Criar projeto" title="Criar projeto">+</button>
+            <span id="save-state">Carregando</span>
+        </div>
+        <div class="workspace-actions">
+            <button id="undo" type="button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled>↶</button>
+            <button id="redo" type="button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled>↷</button>
+            <button id="export-video" type="button" class="primary" disabled>Exportar MP4</button>
+        </div>
+    </header>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <noscript><p class="notice">Ative o JavaScript para usar a edição de vídeo.</p></noscript>
+
+    <div class="editing-grid">
+        <section class="panel library" aria-labelledby="library-heading">
+            <div class="panel-head">
+                <h2 id="library-heading">Mídia</h2>
+                <span id="media-count" class="small mono">0 arquivos</span>
+            </div>
+            <div class="panel-scroll library-content">
+                <button type="button" id="import-media" class="import-target">
+                    <span class="import-symbol" aria-hidden="true">+</span>
+                    <strong>Importar arquivos</strong>
+                    <span>Vídeos, fotos e áudios</span>
+                </button>
+                <input id="media-input" type="file" accept="video/*,image/*,audio/*,.m4a,.mov,.mp4,.webm,.mkv,.wav,.mp3,.aac,.flac,.ogg" multiple hidden>
+                <ul class="asset-list" id="assets"></ul>
+            </div>
+        </section>
+
+        <section class="panel preview" aria-labelledby="preview-heading">
+            <div class="panel-head">
+                <h2 id="preview-heading">Prévia</h2>
+                <div class="preview-options">
+                    <span class="small mono">9:16</span>
+                    <label class="checkbox"><input type="checkbox" id="safe-guides" checked> Guias do Reel</label>
+                </div>
+            </div>
+            <div class="stage">
+                <div class="frame" id="frame">
+                    <canvas id="preview-canvas" width="540" height="960" aria-label="Prévia do vídeo"></canvas>
+                    <div id="guides" class="guides" aria-hidden="true"></div>
+                    <div id="selection-box" class="selection-box" aria-hidden="true" hidden></div>
+                    <div id="empty-preview" class="empty-preview">
+                        <img src="{% static 'images/logo-icone.png' %}" alt="" width="58" height="58">
+                        <strong>Seu vídeo começa aqui</strong>
+                        <span>Importe uma foto ou gravação para montar o primeiro corte.</span>
+                    </div>
+                </div>
+            </div>
+            <div class="transport">
+                <button id="go-start" type="button" aria-label="Voltar ao início" title="Voltar ao início">⏮︎</button>
+                <button id="play" type="button" class="play" title="Reproduzir (Espaço)">Reproduzir</button>
+                <output id="position" class="mono" aria-label="Tempo de reprodução">00:00.0 / 00:00.0</output>
+                <span class="small transport-format">1080 × 1920 · 30 fps</span>
+            </div>
+        </section>
+
+        <section class="panel inspector" aria-labelledby="inspector-heading">
+            <div class="panel-head">
+                <h2 id="inspector-heading">Ajustes</h2>
+                <span class="small" id="inspector-type"></span>
+                <button type="button" id="project-settings">Projeto</button>
+            </div>
+            <div class="panel-scroll" id="inspector-content"></div>
+        </section>
+    </div>
+
+    <section class="panel timeline" aria-labelledby="timeline-heading">
+        <div class="panel-head timeline-head">
+            <h2 id="timeline-heading">Linha do tempo</h2>
+            <div class="timeline-actions">
+                <button id="add-title" type="button">+ Título</button>
+                <button id="add-caption" type="button">+ Legenda</button>
+                <button id="split-video" type="button" disabled>Dividir clipe</button>
+                <details class="subtitle-menu">
+                    <summary>Arquivo SRT</summary>
+                    <div>
+                        <button id="import-srt" type="button">Importar legendas</button>
+                        <button id="export-srt" type="button" disabled>Baixar legendas</button>
+                    </div>
+                </details>
+                <input id="srt-input" type="file" accept=".srt" hidden>
+            </div>
+        </div>
+        <div class="timeline-grid">
+            <div class="track-labels" aria-hidden="true">
+                <span>Tempo</span>
+                <span id="video-label">Imagem / vídeo</span>
+                <span id="title-label">Títulos</span>
+                <span id="caption-label">Legendas</span>
+                <span id="audio-label">Áudio</span>
+            </div>
+            <div class="tracks-scroll" id="tracks-scroll">
+                <div class="tracks" id="tracks">
+                    <div class="ruler" id="ruler" aria-hidden="true"></div>
+                    <div class="lane" id="video-lane" aria-label="Trilha de vídeo"></div>
+                    <div class="lane" id="title-lane" aria-label="Trilha de títulos"></div>
+                    <div class="lane" id="caption-lane" aria-label="Trilha de legendas"></div>
+                    <div class="lane" id="audio-lane" aria-label="Trilha de áudio"></div>
+                    <div id="playhead" class="playhead" aria-hidden="true"></div>
+                </div>
+            </div>
+        </div>
+        <div class="timeline-footer">
+            <label class="sr-only" for="seek">Posição na linha do tempo</label>
+            <input id="seek" type="range" min="0" max="0" step="0.01" value="0">
+        </div>
+    </section>
+
+    <dialog id="export-dialog">
+        <form method="dialog">
+            <h2>Exportar Reel</h2>
+            <p id="export-status" role="status"></p>
+            <progress id="export-progress" max="1" value="0" aria-label="Progresso da exportação"></progress>
+            <div class="dialog-actions">
+                <button id="cancel-export" value="cancel" type="button">Cancelar</button>
+                <button id="close-export" value="close" hidden>Fechar</button>
+                <a id="download-video" class="primary button" download hidden>Baixar MP4</a>
+            </div>
+        </form>
+    </dialog>
+</main>
+</body>
+</html>

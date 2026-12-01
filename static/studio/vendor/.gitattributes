@@ -1,0 +1,2 @@
+# Byte-for-byte npm distributions, including embedded WebAssembly.
+*.js binary
