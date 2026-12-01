@@ -1,0 +1,15 @@
+{% extends "tcg_hunter/base.html" %}
+{% block hunter_title %}Logística{% endblock %}
+{% block hunter_content %}
+<header class="hunter-hero"><div><h1>Perfis logísticos</h1><p>Parametrize as tarifas da USCloser, da ZenMarket ou de envio direto por rota.</p></div>{% if perms.tcg_hunter.add_route %}<a class="hunter-button hunter-primary" href="{% url 'tcg_hunter:add_route' %}">+ Novo perfil</a>{% endif %}</header>
+{% if routes %}
+<div class="hunter-panel"><div class="hunter-table-wrap"><table class="hunter-table">
+  <thead><tr><th scope="col">Perfil</th><th scope="col">Operador</th><th scope="col">Frete internacional</th><th scope="col">Validade</th><th scope="col">Evidência</th></tr></thead>
+  <tbody>{% for route in routes %}<tr>
+    <td data-label="Perfil">{% if perms.tcg_hunter.change_route %}<a href="{% url 'tcg_hunter:edit_route' route.pk %}">{{ route.name }}</a>{% else %}{{ route.name }}{% endif %}</td>
+    <td data-label="Operador">{{ route.get_provider_display }}</td><td data-label="Frete">{{ route.currency }} {{ route.international_shipping|floatformat:2 }}</td>
+    <td data-label="Validade">{{ route.valid_until|date:"d/m/Y" }} {% if route.valid_until < today %}<small>Vencido</small>{% endif %}</td>
+    <td data-label="Evidência"><a href="{{ route.evidence_url }}" target="_blank" rel="noopener noreferrer">Ver orçamento</a></td>
+  </tr>{% endfor %}</tbody></table></div></div>
+{% else %}<div class="hunter-panel hunter-empty">Nenhum orçamento logístico cadastrado.</div>{% endif %}
+{% endblock %}

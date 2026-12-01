@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "cozinha",
     "seguranca",
     "core",
+    "tcg_hunter",
 ]
 
 MIDDLEWARE = [
@@ -112,6 +113,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "tcg_hunter.views.navigation",
             ],
         },
     },
@@ -195,3 +197,11 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 # is_staff=True.
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/relatorios/"
+
+# Belletti TCG Hunter is activated explicitly per environment.
+TCG_HUNTER_ENABLED = config("TCG_HUNTER_ENABLED", default=False, cast=bool)
+TCG_HUNTER_SCHEDULER = config("TCG_HUNTER_SCHEDULER", default=False, cast=bool)
+TCG_HUNTER_LIGA_FEED_URL = config("TCG_HUNTER_LIGA_FEED_URL", default="")
+TCG_HUNTER_LIGA_FEED_TOKEN = config("TCG_HUNTER_LIGA_FEED_TOKEN", default="")
+TCG_HUNTER_OFFERS_FEED_URL = config("TCG_HUNTER_OFFERS_FEED_URL", default="")
+TCG_HUNTER_OFFERS_FEED_TOKEN = config("TCG_HUNTER_OFFERS_FEED_TOKEN", default="")

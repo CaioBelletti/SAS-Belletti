@@ -39,6 +39,7 @@ urlpatterns = [
     path("backup/", baixar_backup, name="backup"),
     path("relatorios/", include("relatorios.urls")),
     path("pdv/", include("vendas.urls")),
+    path("tcg-hunter/", include("tcg_hunter.urls")),
     path("suprimentos/", include("suprimentos.urls")),
     path("financeiro/", include("financeiro.urls")),
     path("catalogo/", include("catalogo.urls")),

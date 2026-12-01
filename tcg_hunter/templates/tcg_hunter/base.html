@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% block hunter_title %}Belletti TCG Hunter{% endblock %} · SAS Belletti{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'tcg_hunter/hunter.css' %}">{% endblock %}
+{% block content %}
+<div class="hunter" id="hunter">
+  <nav class="hunter-tabs" aria-label="TCG Hunter">
+    <a href="{% url 'tcg_hunter:dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Monitoramento</a>
+    <a href="{% url 'tcg_hunter:simulator' %}" {% if request.resolver_match.url_name == 'simulator' %}aria-current="page"{% endif %}>Simulador</a>
+    <a href="{% url 'tcg_hunter:routes' %}" {% if request.resolver_match.url_name == 'routes' %}aria-current="page"{% endif %}>Logística</a>
+    <a href="{% url 'tcg_hunter:alerts' %}" {% if request.resolver_match.url_name == 'alerts' %}aria-current="page"{% endif %}>Alertas{% if alert_count %} <span>{{ alert_count }}</span>{% endif %}</a>
+  </nav>
+  {% if messages %}<div class="hunter-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+  {% block hunter_content %}{% endblock %}
+</div>
+{% endblock %}

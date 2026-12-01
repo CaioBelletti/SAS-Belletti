@@ -47,6 +47,12 @@
             {% endif %}
 
             <div class="sidebar-nav">
+            {% if hunter_visible %}
+            <a href="{% url 'tcg_hunter:dashboard' %}" class="nav-link {% if request.resolver_match.namespace == 'tcg_hunter' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+                TCG Hunter
+            </a>
+            {% endif %}
             {% if request.user.is_staff %}
             <a href="{% url 'relatorios:dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
                 <svg viewBox="0 0 24 24"><path d="M3 9.5L12 3l9 6.5"/><path d="M5 10v9a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-4h2v4a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-9"/></svg>

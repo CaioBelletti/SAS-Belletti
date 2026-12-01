@@ -1,0 +1,14 @@
+<article class="hunter-scenario">
+  <h3>{{ title }}</h3>
+  <dl>
+    <div><dt>Valor aduaneiro</dt><dd>R$ {{ scenario.customs|floatformat:2 }}</dd></div>
+    <div><dt>Imposto de Importação</dt><dd>R$ {{ scenario.duty|floatformat:2 }}</dd></div>
+    <div><dt>ICMS</dt><dd>R$ {{ scenario.icms|floatformat:2 }}</dd></div>
+    <div><dt>Spread e taxas de pagamento</dt><dd>R$ {{ scenario.payment|floatformat:2 }}</dd></div>
+    <div><dt>Custo total importado</dt><dd>R$ {{ scenario.landed|floatformat:2 }}</dd></div>
+    <div><dt>Revenda líquida</dt><dd>R$ {{ scenario.net_sale|floatformat:2 }}</dd></div>
+    <div><dt>Lucro estimado</dt><dd>R$ {{ scenario.profit|floatformat:2 }}</dd></div>
+    <div><dt>Margem sobre a revenda</dt><dd>{{ scenario.margin|floatformat:2 }}%</dd></div>
+    <div class="hunter-scenario-max"><dt>Preço máximo do item</dt><dd>{% if scenario.max_price is not None %}{{ currency }} {{ scenario.max_price|floatformat:2 }}{% else %}Meta inviável{% endif %}</dd></div>
+  </dl>
+</article>

@@ -1,0 +1,39 @@
+{% extends "tcg_hunter/base.html" %}
+{% block hunter_title %}{{ item.name }}{% endblock %}
+{% block hunter_content %}
+<header class="hunter-hero">
+  <div><a class="hunter-back" href="{% url 'tcg_hunter:dashboard' %}">← Monitoramento</a><h1>{{ item.name }}</h1><p>{{ item.get_kind_display }} · {{ item.game }} · {{ item.variant }}</p></div>
+  <div class="hunter-actions">
+    {% if perms.catalogo.view_produto and item.product %}<a class="hunter-button" href="{% url 'registration_edit' 'produtos' item.product.pk %}">Ficha no SAS</a>{% endif %}
+    {% if perms.tcg_hunter.change_item %}<a class="hunter-button" href="{% url 'tcg_hunter:edit_item' item.pk %}">Editar item</a>{% endif %}
+    {% if perms.tcg_hunter.add_quote %}<a class="hunter-button hunter-primary" href="{% url 'tcg_hunter:add_quote' item.pk %}">Registrar cotação</a>{% endif %}
+  </div>
+</header>
+<section class="hunter-panel hunter-section">
+  <div class="hunter-panel-header"><div><h2>Comparação de revenda</h2><p>{% if not item.active %}Monitoramento pausado.{% elif result.reason %}{{ result.reason }}.{% else %}A projeção com tributação atende à meta de margem e lucro.{% endif %}</p></div><a href="{% url 'tcg_hunter:simulator' %}?item={{ item.pk }}">Abrir simulador</a></div>
+  {% if result.regular %}
+  <div class="hunter-two">
+    {% include "tcg_hunter/scenario.html" with title="Com tributação" scenario=result.regular currency=result.buy.currency %}
+    {% include "tcg_hunter/scenario.html" with title="Com imunidade hipotética" scenario=result.immunity currency=result.buy.currency %}
+  </div>
+  {% endif %}
+</section>
+<section class="hunter-panel hunter-section">
+  <div class="hunter-panel-header"><div><h2>Histórico de preços</h2><p>Cotações unitárias na moeda da fonte. Código para importação <code>{{ item.key }}</code>.</p></div></div>
+  <form class="hunter-filters" method="get">
+    <div><label for="history-source">Fonte</label><select id="history-source" name="fonte"><option value="">Todas</option>{% for value, label in sources %}<option value="{{ value }}" {% if source == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div><label for="history-currency">Moeda</label><select id="history-currency" name="moeda"><option value="">Todas</option><option {% if currency == 'BRL' %}selected{% endif %}>BRL</option><option {% if currency == 'USD' %}selected{% endif %}>USD</option><option {% if currency == 'EUR' %}selected{% endif %}>EUR</option><option {% if currency == 'JPY' %}selected{% endif %}>JPY</option></select></div>
+    <button type="submit" class="hunter-button">Filtrar</button>
+  </form>
+  {% if panel %}<div class="hunter-table-wrap"><table class="hunter-table">
+    <thead><tr><th scope="col">Data da observação</th><th scope="col">Fonte</th><th scope="col">Preço</th><th scope="col">Situação</th></tr></thead>
+    <tbody>{% for quote in panel %}<tr>
+      <td data-label="Data">{{ quote.observed_at|date:"d/m/Y H:i" }}</td>
+      <td data-label="Fonte"><a href="{{ quote.url }}" target="_blank" rel="noopener noreferrer">{{ quote.get_source_display }}</a></td>
+      <td data-label="Preço">{{ quote.currency }} {{ quote.value|floatformat:2 }}</td>
+      <td data-label="Situação">{% if quote.available %}{{ quote.get_basis_display }}{% else %}Retirada / sem estoque{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>{% else %}<div class="hunter-empty">Nenhuma cotação corresponde aos filtros.</div>{% endif %}
+  {% include "tcg_hunter/pagination.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "tcg_hunter/base.html" %}
+{% block hunter_title %}Alertas{% endblock %}
+{% block hunter_content %}
+<header class="hunter-hero"><div><h1>Alertas de oportunidade</h1><p>O Hunter registra um alerta quando uma oportunidade entra na meta com tributação.</p></div></header>
+<section class="hunter-panel">
+  {% if panel %}<div class="hunter-table-wrap"><table class="hunter-table">
+    <thead><tr><th scope="col">Item</th><th scope="col">Detectado em</th><th scope="col">Lucro e margem na detecção</th><th scope="col">Estado</th></tr></thead>
+    <tbody>{% for alert in panel %}<tr>
+      <td data-label="Item"><a href="{% url 'tcg_hunter:item' alert.item.pk %}">{{ alert.item.name }}</a></td>
+      <td data-label="Detectado em">{{ alert.created_at|date:"d/m/Y H:i" }}</td>
+      <td data-label="Lucro e margem">R$ {{ alert.profit|floatformat:2 }} · {{ alert.margin|floatformat:2 }}%</td>
+      <td data-label="Estado">{% if alert.open %}<span class="hunter-pill">Ativo</span>{% else %}Encerrado{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>{% else %}<div class="hunter-empty">Nenhuma oportunidade atingiu os critérios de alerta.</div>{% endif %}
+  {% include "tcg_hunter/pagination.html" %}
+</section>
+{% endblock %}
