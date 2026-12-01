@@ -131,7 +131,7 @@ def scryfall(client, items, now):
     return rows, errors
 
 
-def tcgcsv(client, items, last_success):
+def tcgcsv(client, items):
     requested = defaultdict(list)
     for item in items:
         if all(item.tcg_ids):
@@ -143,11 +143,13 @@ def tcgcsv(client, items, last_success):
     if timezone.is_naive(stamp):
         raise ProviderError("Horário da publicação TCGCSV inválido.")
     # A new item may still require the current release. Only revisit its own group.
-    missing = set(Quote.objects.filter(
+    received = set(Quote.objects.filter(
         source=Quote.Source.TCGCSV, observed_at=stamp,
     ).values_list("item_id", flat=True))
-    if last_success and last_success >= stamp:
-        requested = {group: [i for i in group_items if i.pk not in missing] for group, group_items in requested.items()}
+    requested = {
+        group: [item for item in candidates if item.pk not in received]
+        for group, candidates in requested.items()
+    }
     rows, errors = [], []
     for (category, group), matches in requested.items():
         if not matches:

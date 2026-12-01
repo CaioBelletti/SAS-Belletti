@@ -79,7 +79,7 @@ def run_sources(force):
         if any(i.scryfall_id for i in items):
             step("Scryfall", DAILY, lambda _: providers.scryfall(client, items, now), save_observations)
         if any(all(i.tcg_ids) for i in items):
-            step("TCGCSV", DAILY, lambda last: providers.tcgcsv(client, items, last), save_observations)
+            step("TCGCSV", DAILY, lambda _: providers.tcgcsv(client, items), save_observations)
         if any(i.scryfall_id for i in items):
             step("Card Kingdom singles", DAILY, lambda _: providers.card_kingdom(client, items, Item.Kind.SINGLE), save_observations)
         if any(i.cardkingdom_sealed_id for i in items):

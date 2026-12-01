@@ -10,7 +10,7 @@
   {% endif %}
 </header>
 <section class="hunter-metrics" aria-label="Resumo do monitoramento">
-  <article><span>Itens monitorados</span><strong>{{ watched }}</strong><small>{{ singles }} singles · {{ sealed }} lacrados</small></article>
+  <article><span>Itens monitorados</span><strong>{{ watched }}</strong><small>{{ singles }} single{{ singles|pluralize }} · {{ sealed }} lacrado{{ sealed|pluralize }}</small></article>
   <article><span>Oportunidades na meta</span><strong>{{ ranked }}</strong><small>Cenário com tributação</small></article>
   <article><span>Maior lucro estimado</span><strong>{% if best %}R$ {{ best.regular.profit|floatformat:2 }}{% else %}—{% endif %}</strong><small>{% if best %}{{ best.item.name }}{% else %}Depende de ofertas e custos válidos{% endif %}</small></article>
   <article><span>PTAX de venda · USD</span><strong>{% if fx.USD %}R$ {{ fx.USD.rate|floatformat:4 }}{% else %}—{% endif %}</strong><small>{% if fx.USD %}Fechamento de {{ fx.USD.quoted_at|date:"d/m/Y" }}{% else %}Aguardando fechamento do BCB{% endif %}</small></article>
