@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "cozinha",
     "seguranca",
     "core",
+    "tcg_hunter",
 ]
 
 MIDDLEWARE = [
@@ -112,6 +113,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "tcg_hunter.views.navigation",
+                "core.studio_views.studio_navigation",
             ],
         },
     },
@@ -152,15 +155,18 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
-# Imagens de produto. ATENÇÃO: no Railway, o disco é temporário — se
-# você fizer redeploy, as imagens enviadas aqui se perdem. Pra guardar
-# de verdade em produção, o ideal é usar um serviço externo (Cloudinary,
-# S3, etc). Localmente funciona sem problema nenhum.
+# Arquivos legados continuam no MEDIA_ROOT. O recurso opcional guarda as
+# fotos públicas no PostgreSQL e mantém os mesmos URLs.
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+BELLETTI_MEDIA_PERSISTENTE = config("BELLETTI_MEDIA_PERSISTENTE", default=False, cast=bool)
+BELLETTI_MEDIA_ORIGEM_LEGADA = config("BELLETTI_MEDIA_ORIGEM_LEGADA", default="").strip()
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": (
+            "core.media_storage.ArmazenamentoImagensPersistentes" if BELLETTI_MEDIA_PERSISTENTE
+            else "django.core.files.storage.FileSystemStorage"
+        ),
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
@@ -195,3 +201,17 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 # is_staff=True.
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/relatorios/"
+
+# Belletti TCG Hunter is activated explicitly per environment.
+TCG_HUNTER_ENABLED = config("TCG_HUNTER_ENABLED", default=False, cast=bool)
+TCG_HUNTER_SCHEDULER = config("TCG_HUNTER_SCHEDULER", default=False, cast=bool)
+TCG_HUNTER_LIGA_FEED_URL = config("TCG_HUNTER_LIGA_FEED_URL", default="")
+TCG_HUNTER_LIGA_FEED_TOKEN = config("TCG_HUNTER_LIGA_FEED_TOKEN", default="")
+TCG_HUNTER_OFFERS_FEED_URL = config("TCG_HUNTER_OFFERS_FEED_URL", default="")
+TCG_HUNTER_OFFERS_FEED_TOKEN = config("TCG_HUNTER_OFFERS_FEED_TOKEN", default="")
+
+TCG_HUNTER_COLLECTIONS = config("TCG_HUNTER_COLLECTIONS", default=config("BELLETTI_HOMOLOGACAO", default="") == "1", cast=bool)
+
+BELLETTI_STUDIO_ENABLED = config(
+    "BELLETTI_STUDIO_ENABLED", default=config("BELLETTI_HOMOLOGACAO", default="") == "1", cast=bool,
+)

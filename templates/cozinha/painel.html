@@ -65,6 +65,8 @@ body.modo-tv main, body.modo-tv .main-content { margin:0!important; width:100%!i
   </div>
 </div>
 
+<div id="conteudo-cozinha">
+{% partialdef conteudo_cozinha inline %}
 <div class="grid grid-metrics-cozinha">
   <div class="card metric">
     <div class="metric-top">
@@ -174,6 +176,8 @@ body.modo-tv main, body.modo-tv .main-content { margin:0!important; width:100%!i
 {% for p in entregues_hoje %}<tr><td>{{ p.nome_para_chamar }}</td><td>{% for item in p.itens.all %}{{ item.quantidade }}x {{ item.prato.nome }}{% if not forloop.last %}, {% endif %}{% endfor %}</td><td class="num">R$ {{ p.valor_total|floatformat:2 }}</td><td class="num">{{ p.entregue_em|date:"H:i" }}</td></tr>{% empty %}<tr><td colspan="4" class="empty-row">Nenhum pedido entregue ainda hoje.</td></tr>{% endfor %}
 </tbody></table></div>
 </div>
+{% endpartialdef %}
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
@@ -181,10 +185,25 @@ body.modo-tv main, body.modo-tv .main-content { margin:0!important; width:100%!i
 function getCookie(nome){const valor=`; ${document.cookie}`;const partes=valor.split(`; ${nome}=`);if(partes.length===2)return partes.pop().split(';').shift();}
 const csrftoken=getCookie('csrftoken');
 async function post(url,body=null){const resposta=await fetch(url,{method:'POST',headers:{'X-CSRFToken':csrftoken},body});if(!resposta.ok)throw new Error('Falha na operação');return resposta.json();}
-async function avancarPedido(id){try{await post(`/cozinha/painel/${id}/avancar/`);location.reload();}catch(e){alert(e.message)}}
-async function mudarPrioridade(id,prioridade){const f=new FormData();f.append('prioridade',prioridade);await post(`/cozinha/painel/${id}/prioridade/`,f);location.reload();}
-async function cancelarPedido(id){if(!confirm('Cancelar esse pedido?'))return;await post(`/cozinha/painel/${id}/cancelar/`);location.reload();}
-async function atenderChamado(id){await post(`/cozinha/painel/chamado/${id}/atender/`);location.reload();}
+let atualizacaoPainel = Promise.resolve();
+function atualizarPainel(){
+  const url = new URL(window.location.href);
+  url.searchParams.set('conteudo', '1');
+  atualizacaoPainel = atualizacaoPainel.catch(() => {}).then(async () => {
+    const resposta = await fetch(url, {cache: 'no-store'});
+    if (resposta.redirected) {
+      window.location.assign(resposta.url);
+      return;
+    }
+    if (!resposta.ok) throw new Error('Falha ao atualizar o painel.');
+    document.getElementById('conteudo-cozinha').innerHTML = await resposta.text();
+  });
+  return atualizacaoPainel;
+}
+async function avancarPedido(id){try{await post(`/cozinha/painel/${id}/avancar/`);await atualizarPainel();}catch(e){alert(e.message)}}
+async function mudarPrioridade(id,prioridade){const f=new FormData();f.append('prioridade',prioridade);await post(`/cozinha/painel/${id}/prioridade/`,f);await atualizarPainel();}
+async function cancelarPedido(id){if(!confirm('Cancelar esse pedido?'))return;await post(`/cozinha/painel/${id}/cancelar/`);await atualizarPainel();}
+async function atenderChamado(id){await post(`/cozinha/painel/chamado/${id}/atender/`);await atualizarPainel();}
 async function alternarChecklist(id,el){el.closest('.check-item').classList.toggle('concluido',el.checked);await post(`/cozinha/painel/checklist/${id}/alternar/`);}
 function alternarModoTV(){document.body.classList.toggle('modo-tv');localStorage.setItem('cozinhaModoTV',document.body.classList.contains('modo-tv')?'1':'0');}
 if(localStorage.getItem('cozinhaModoTV')==='1')document.body.classList.add('modo-tv');
@@ -245,15 +264,16 @@ let estadoAtual=null;
 let recebidosAnterior=null;
 async function verificarAtualizacoes(){
   try{
-    const r=await fetch('{% url "cozinha:dados_painel" %}');
+    const r=await fetch('{% url "cozinha:dados_painel" %}', {cache:'no-store'});
     const d=await r.json();
-    const chave=`${d.recebidos}-${d.em_preparo}-${d.prontos}-${d.em_entrega}-${d.chamados}`;
-    if(recebidosAnterior !== null && d.recebidos > recebidosAnterior){
+    if(recebidosAnterior && d.ids_recebidos.some(id => !recebidosAnterior.has(id))){
       tocarAlertaNovoPedido();
     }
-    recebidosAnterior = d.recebidos;
-    if(estadoAtual && chave!==estadoAtual){ location.reload(); }
-    estadoAtual=chave;
+    recebidosAnterior = new Set(d.ids_recebidos);
+    if(d.revisao !== estadoAtual){
+      await atualizarPainel();
+      estadoAtual = d.revisao;
+    }
   }catch(e){}
   setTimeout(verificarAtualizacoes,5000)
 }

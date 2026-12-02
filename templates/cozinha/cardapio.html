@@ -440,12 +440,12 @@ function escapeHtml(value) {
 }
 function renderCart() {
   let count = 0, total = 0, html = '';
-  Object.values(cart).forEach(item => {
+  Object.entries(cart).forEach(([linha, item]) => {
     const qty = Number(item.qty || 0);
     const price = Number(item.price || 0);
     count += qty;
     total += qty * price;
-    html += `<div class="cart-item"><div class="cart-top"><div><strong>${escapeHtml(item.name)}</strong><div style="color:var(--accent-text);margin-top:4px">${money(qty * price)}</div></div><button type="button" onclick="removeItem('${escapeHtml(item.id)}')" class="close">×</button></div><div class="qty"><button type="button" onclick="changeQty('${escapeHtml(item.id)}',-1)">−</button><strong>${qty}</strong><button type="button" onclick="changeQty('${escapeHtml(item.id)}',1)">+</button></div><input class="obs" value="${escapeHtml(item.note || '')}" oninput="setNote('${escapeHtml(item.id)}',this.value)" placeholder="Observação deste item"></div>`;
+    html += `<div class="cart-item" data-cart-line="${escapeHtml(linha)}"><div class="cart-top"><div><strong>${escapeHtml(item.name)}</strong><div style="color:var(--accent-text);margin-top:4px">${money(qty * price)}</div></div><button type="button" data-cart-remove class="close" aria-label="Remover item">×</button></div><div class="qty"><button type="button" data-cart-delta="-1" aria-label="Diminuir quantidade">−</button><strong>${qty}</strong><button type="button" data-cart-delta="1" aria-label="Aumentar quantidade">+</button></div><input class="obs" value="${escapeHtml(item.note || '')}" placeholder="Observação deste item"></div>`;
   });
   document.getElementById('cartCount').textContent = count;
   document.getElementById('cartTotal').textContent = money(total);
@@ -479,6 +479,19 @@ function addProduct(element) {
 function changeQty(id, delta) { if (!cart[id]) return; cart[id].qty += delta; if (cart[id].qty <= 0) delete cart[id]; save(); }
 function removeItem(id) { delete cart[id]; save(); }
 function setNote(id, value) { if (!cart[id]) return; cart[id].note = value; safeStorageSet(CART_KEY, JSON.stringify(cart)); }
+const cartItems = document.getElementById('cartItems');
+cartItems.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  const line = button?.closest('[data-cart-line]')?.dataset.cartLine;
+  if (!line) return;
+  if (button.hasAttribute('data-cart-remove')) removeItem(line);
+  else if (button.hasAttribute('data-cart-delta')) changeQty(line, Number(button.dataset.cartDelta));
+});
+cartItems.addEventListener('input', event => {
+  if (!event.target.matches('.obs')) return;
+  const line = event.target.closest('[data-cart-line]')?.dataset.cartLine;
+  if (line) setNote(line, event.target.value);
+});
 
 document.querySelectorAll('.product .add').forEach(button => button.onclick = () => addProduct(button.closest('.product')));
 document.querySelectorAll('.promo-add').forEach(button => button.onclick = () => {
