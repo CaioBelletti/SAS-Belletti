@@ -1,13 +1,16 @@
-from unittest.mock import patch
+from asyncio import Semaphore
+from unittest.mock import AsyncMock, patch
+
+from aiohttp import ClientResponseError
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 
 from .studio_views import STUDIO_VOICE_SLOT
-from .studio_voice import NarrationUnavailable
+from .studio_voice import NarrationUnavailable, _record
 
 
 class StudioUsers:
@@ -84,3 +87,21 @@ class StudioNarrationTests(StudioUsers, TestCase):
         self.assertEqual(response.json(), {"recordings": recordings})
         self.assertIn("no-store", response.headers["Cache-Control"])
         narrate.assert_called_with(self.payload["scenes"], "natural")
+
+
+class StudioVoiceProviderTests(SimpleTestCase):
+    async def test_retries_a_temporary_gateway_error_within_the_same_scene(self):
+        unavailable = ClientResponseError(None, (), status=502)
+        synthesize = AsyncMock(side_effect=[unavailable, {"audio": "fixture"}])
+        with patch("core.studio_voice._synthesize_scene", synthesize):
+            result = await _record("Oráculo", "-4%", Semaphore(2))
+        self.assertEqual(result, {"audio": "fixture"})
+        self.assertEqual(synthesize.await_count, 2)
+
+    async def test_honors_provider_rate_limits(self):
+        limited = ClientResponseError(None, (), status=429)
+        synthesize = AsyncMock(side_effect=limited)
+        with patch("core.studio_voice._synthesize_scene", synthesize):
+            with self.assertRaises(ClientResponseError):
+                await _record("Oráculo", "-4%", Semaphore(2))
+        synthesize.assert_awaited_once()
