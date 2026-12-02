@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 
+from .studio_views import STUDIO_VOICE_SLOT
 from .studio_voice import NarrationUnavailable
 
 
@@ -60,6 +62,16 @@ class StudioNarrationTests(StudioUsers, TestCase):
                             {"scenes": [{}], "pace": "natural"}, {"scenes": ["teste"], "pace": []}):
                 self.assertEqual(self.post(invalid).status_code, 400)
             narrate.assert_not_called()
+
+    def test_another_editor_cannot_block_the_second_worker_thread(self):
+        self.client.force_login(self.staff)
+        cache.set(STUDIO_VOICE_SLOT, True, timeout=24)
+        self.addCleanup(cache.delete, STUDIO_VOICE_SLOT)
+        with patch("core.studio_voice.narrate") as narrate:
+            response = self.post(self.payload)
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["Retry-After"], "24")
+        narrate.assert_not_called()
 
     def test_provider_failure_can_be_retried(self):
 

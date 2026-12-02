@@ -54,5 +54,6 @@ def narrate(scenes, pace):
         return async_to_sync(_episode)(scenes, RATES[pace])
     except Exception as exc:
         # The error type is enough to diagnose an unavailable provider without logging scripts.
-        logger.warning("Studio narration unavailable (%s)", type(exc).__name__)
+        causes = getattr(exc, "exceptions", (exc,))
+        logger.warning("Studio narration unavailable (%s)", ", ".join(sorted({type(item).__name__ for item in causes})))
         raise NarrationUnavailable from exc

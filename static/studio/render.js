@@ -5,8 +5,13 @@ const HEIGHT = 1920;
 
 function visibleLayers(project, timestamp) {
     const visible = (layer) => layer.text.trim() && timestamp >= layer.start && timestamp < layer.end;
-    const captions = project.captions.filter(visible).sort((a, b) => a.start - b.start);
-    return [...project.titles.filter(visible), ...captions.slice(-1)];
+    const titles = project.titles.filter(visible);
+    let caption;
+    for (const cue of project.captions) {
+        if ((!caption || cue.start >= caption.start) && visible(cue)) caption = cue;
+    }
+    if (caption) titles.push(caption);
+    return titles;
 }
 
 function wraps(ctx, text, limit) {
@@ -27,7 +32,12 @@ function wraps(ctx, text, limit) {
     return lines;
 }
 
-function overlay(ctx, layer, timestamp) {
+const textLayouts = new WeakMap();
+
+function textLayout(ctx, layer) {
+    const key = [layer.text, layer.style, layer.sentenceCase, layer.limit, layer.size].join("\0");
+    const known = textLayouts.get(layer);
+    if (known?.key === key) return known;
     const serif = layer.style === "editorial";
     const font = serif ? "italic 700 Georgia, serif" : "800 system-ui, sans-serif";
     const limit = WIDTH * (layer.limit ?? .82);
@@ -44,9 +54,32 @@ function overlay(ctx, layer, timestamp) {
         lines = wraps(ctx, text, limit);
     }
     const lineHeight = size * 1.18;
-    const lineWidths = lines.map(line => ctx.measureText(line).width);
-    const width = Math.max(...lineWidths);
-    const height = lineHeight * lines.length;
+    const layoutLines = lines.map((line) => {
+        const width = ctx.measureText(line).width;
+        const words = [];
+        if (layer.style === "karaoke") {
+            let prefix = "";
+            for (const word of line.split(" ").filter(Boolean)) {
+                words.push({text: word, offset: ctx.measureText(prefix).width});
+                prefix += word + " ";
+            }
+        }
+        return {text: line, width, words};
+    });
+    const layout = {
+        key, font: ctx.font, size, lines: layoutLines, lineHeight,
+        width: Math.max(...layoutLines.map(line => line.width)),
+        height: lineHeight * lines.length,
+        tokenCount: layoutLines.reduce((total, line) => total + line.words.length, 0),
+    };
+    textLayouts.set(layer, layout);
+    return layout;
+}
+
+function overlay(ctx, layer, timestamp) {
+    ctx.save();
+    const {font, size, lines, lineHeight, width, height, tokenCount} = textLayout(ctx, layer);
+    ctx.font = font;
     const x = layer.x * WIDTH;
     const y = layer.y * HEIGHT;
     const elapsed = timestamp - layer.start;
@@ -54,7 +87,6 @@ function overlay(ctx, layer, timestamp) {
     const smooth = 1 - (1 - entry) ** 3;
     const zoom = layer.motion === "pop" ? .70 + smooth * .30 + Math.sin(smooth * Math.PI) * .075 : 1;
     const dy = layer.motion === "slide" ? (1 - smooth) * 48 : 0;
-    ctx.save();
     ctx.translate(x, y + dy);
     ctx.scale(zoom, zoom);
     ctx.globalAlpha = layer.motion === "none" ? 1 : smooth;
@@ -72,7 +104,6 @@ function overlay(ctx, layer, timestamp) {
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(2, size * .075);
     ctx.strokeStyle = "#15101bdc";
-    const tokenCount = lines.reduce((count, line) => count + line.split(" ").filter(Boolean).length, 0);
     const marks = layer.wordText === layer.text && layer.wordTimes?.length === tokenCount ? layer.wordTimes : null;
     const step = marks
         ? Math.max(0, marks.findLastIndex(mark => mark <= elapsed + .016))
@@ -80,20 +111,16 @@ function overlay(ctx, layer, timestamp) {
     let word = 0;
     for (const [index, line] of lines.entries()) {
         const top = (index - (lines.length - 1) / 2) * lineHeight;
-        const left = -lineWidths[index] / 2;
-        ctx.strokeText(line, left, top);
+        const left = -line.width / 2;
+        ctx.strokeText(line.text, left, top);
         ctx.fillStyle = layer.color;
-        ctx.fillText(line, left, top);
-        if (layer.style === "karaoke") {
-            let prefix = "";
-            for (const token of line.split(" ").filter(Boolean)) {
-                if (word === step) {
-                    ctx.fillStyle = layer.accent;
-                    ctx.fillText(token, left + ctx.measureText(prefix).width, top);
-                }
-                prefix += token + " ";
-                word += 1;
+        ctx.fillText(line.text, left, top);
+        for (const token of line.words) {
+            if (word === step) {
+                ctx.fillStyle = layer.accent;
+                ctx.fillText(token.text, left + token.offset, top);
             }
+            word += 1;
         }
     }
     ctx.restore();
@@ -198,7 +225,7 @@ export async function exportReel({project, model, assets, engineUrl, aacUrl, sig
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const ranges = model.visualRanges(project);
-    const frames = Math.ceil(model.duration(project) * fps - 1e-6);
+    const frames = Math.ceil(model.editDuration(project) * fps - 1e-6);
     const target = new media.BufferTarget();
     const output = new media.Output({format: new media.Mp4OutputFormat({fastStart: "in-memory"}), target});
     const video = new media.CanvasSource(canvas, {codec: "avc", bitrate: 6500000, keyFrameInterval: 2});
@@ -238,6 +265,15 @@ export async function exportReel({project, model, assets, engineUrl, aacUrl, sig
             audio.close();
         }
         let frame = 0;
+        let lastUpdate = performance.now();
+        const writeFrame = async stamp => {
+            await video.add(stamp, 1 / fps);
+            if (performance.now() - lastUpdate >= 80) {
+                lastUpdate = performance.now();
+                progress(.10 + .87 * frame / frames, "Renderizando imagem, título e legendas…");
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+        };
         for (const {clip, start, end} of ranges) {
             signal.throwIfAborted();
             const asset = assets.get(clip.asset);
@@ -262,15 +298,19 @@ export async function exportReel({project, model, assets, engineUrl, aacUrl, sig
                     const source = pictures ? (await pictures.next()).value?.canvas : asset.element;
                     if (!source) throw new Error(`Não foi possível ler um quadro de “${asset.name}”.`);
                     drawFrame(canvas, project, stamp, clip, source, stamp - start, assets);
-                    await video.add(stamp, 1 / fps);
-                    if (frame % 6 === 0) {
-                        progress(.10 + .87 * frame / frames, "Renderizando imagem, título e legendas…");
-                        await new Promise(resolve => setTimeout(resolve, 0));
-                    }
+                    await writeFrame(stamp);
                 }
             } finally {
                 await pictures?.return();
             }
+        }
+        // Editing can show audio and text beyond the last visual cut. Export
+        // that same tail using the project's background and active layers.
+        for (; frame < frames; frame += 1) {
+            signal.throwIfAborted();
+            const stamp = frame / fps;
+            drawFrame(canvas, project, stamp);
+            await writeFrame(stamp);
         }
         progress(.98, "Finalizando o MP4…");
         video.close();

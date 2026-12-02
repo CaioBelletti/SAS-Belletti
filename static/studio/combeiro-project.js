@@ -198,7 +198,7 @@ function captions(model, scene, start, duration, words) {
 }
 
 async function assemble(model, urls, title, scenes) {
-    const project = {...model.draft(), title, combeiro: {}};
+    const project = {...model.draft(), title, combeiro: {linkedTracks: true}};
     const files = new Map();
     const media = new Map();
     const register = (file, kind, name, duration, system = false) => {
@@ -231,8 +231,9 @@ async function assemble(model, urls, title, scenes) {
         const length = model.time(Math.ceil((spoken + (scene.gap ?? .30)) * model.FPS) / model.FPS);
         const end = model.time(start + length);
         if (end > model.LIMIT_SECONDS) throw new Error("O episódio passa de 120 segundos. Encurte o roteiro ou a gravação.");
+        const sceneId = crypto.randomUUID();
         const audioId = register(recorded, "audio", `Narração · ${name}`, duration);
-        const voice = {id: crypto.randomUUID(), asset: audioId, in: 0, out: spoken, start,
+        const voice = {id: crypto.randomUUID(), scene: sceneId, asset: audioId, in: 0, out: spoken, start,
             volume: 1, muted: false, fadeIn: .012, fadeOut: .055};
         project.audio.push(voice);
         const host = scene.layout === "host";
@@ -254,26 +255,26 @@ async function assemble(model, urls, title, scenes) {
         }
         const match = word => words?.find(item => item.text.toLocaleLowerCase("pt-BR") === word);
         const mouth = host ? await mouthFrames(recorded, duration) : [];
-        project.visuals.push({id: crypto.randomUUID(), asset: visual, title: name, in: 0, out: length,
+        project.visuals.push({id: sceneId, asset: visual, title: name, in: 0, out: length,
             x: 0, y: 0, zoom: 1, fit: "contain", motion: host ? "none" : "zoom", volume: 0, muted: true,
             combeiro: {layout: scene.layout, color: scene.color, mouth, voice: voice.id, mana: scene.mana,
                 action: match("exila")?.start ?? Math.min(1.2, length / 3),
                 manaAt: (match("três")?.start ?? length * .67) - .38}});
         if (scene.headline) {
             const layer = model.textLayer("title", start, end, scene.headline);
-            project.titles.push({...layer, y: host ? .196 : .184, size: host ? .088 : .067,
+            project.titles.push({...layer, scene: sceneId, y: host ? .196 : .184, size: host ? .088 : .067,
                 style: "plain", motion: "none", glass: host, color: host ? "#ffd797" : "#fff8ef"});
         }
-        if (scene.detail) {
+        if (scene.detail && length >= .40) {
             const entries = scene.layout === "stack" ? scene.detail.split(/\n+/, 2) : [scene.detail];
             for (const [j, detail] of entries.entries()) {
                 const point = scene.layout === "stack" ? .45 + .14 * j : scene.layout === "summary" ? .46 : .70;
-                const cue = model.textLayer("title", start + .24 + j * .16, end, detail);
-                project.titles.push({...cue, style: "plain", motion: "slide", x: scene.layout === "stack" ? .72 : .49,
+                const cue = model.textLayer("title", Math.min(end - .04, start + .24 + j * .16), end, detail);
+                project.titles.push({...cue, scene: sceneId, style: "plain", motion: "slide", x: scene.layout === "stack" ? .72 : .49,
                     y: point, size: .037, limit: scene.layout === "stack" ? .37 : .76, glass: true});
             }
         }
-        project.captions.push(...captions(model, scene, start, spoken, words));
+        project.captions.push(...captions(model, scene, start, spoken, words).map(layer => ({...layer, scene: sceneId})));
         start = end;
     }
     return {project, files};
@@ -333,10 +334,6 @@ export function setupCombeiro(model, root, {save, isBusy}) {
         }
     }
 
-    document.getElementById("open-combeiro").addEventListener("click", () => {
-        status.textContent = "";
-        dialog.showModal();
-    });
     document.getElementById("combeiro-example").addEventListener("click", () => void generate(true));
     document.getElementById("combeiro-add").addEventListener("click", () => {
         if (scenes.children.length >= MAX_SCENES) {
@@ -356,4 +353,8 @@ export function setupCombeiro(model, root, {save, isBusy}) {
     makeScene(scenes, {layout: "host", color: "abertura"});
     makeScene(scenes, {layout: "card", color: "azul"});
     makeScene(scenes, {layout: "host", color: "abertura"});
+    return () => {
+        status.textContent = "";
+        dialog.showModal();
+    };
 }

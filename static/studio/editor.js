@@ -195,6 +195,7 @@ async function startStudio() {
             if (target.id === project?.id) return;
             releaseAll();
             project = structuredClone(target);
+            model.linkCombeiroTracks(project);
             history.length = 0;
             future.length = 0;
             selection = null;
@@ -390,7 +391,9 @@ async function startStudio() {
         return field(label, model.time(item[key] * scale), {
             type: "number", min, max, step, key,
             onChange: value => update(() => {
-                item[key] = model.time(model.clamp(value, min, max) / scale);
+                const change = () => { item[key] = model.time(model.clamp(value, min, max) / scale); };
+                if ((key === "in" || key === "out") && project.visuals.includes(item)) model.editVisuals(project, change);
+                else change();
                 if (key === "in" || key === "out") {
                     if ("fadeIn" in item) {
                         item.fadeIn = Math.min(item.fadeIn, item.out - item.in);
@@ -417,7 +420,9 @@ async function startStudio() {
         const next = i + delta;
         if (next < 0 || next >= project.visuals.length) return;
         update(() => {
-            [project.visuals[i], project.visuals[next]] = [project.visuals[next], project.visuals[i]];
+            model.editVisuals(project, () => {
+                [project.visuals[i], project.visuals[next]] = [project.visuals[next], project.visuals[i]];
+            });
             cursor = model.visualRanges(project)[next].start;
         });
     }
@@ -466,7 +471,8 @@ async function startStudio() {
             name.textContent = asset?.name ?? "Arquivo indisponível";
             inspector.append(name);
             if (original && asset?.kind === "image") {
-                inspector.append(number(item.combeiro ? "Duração da cena (s)" : "Duração da foto (s)", item, "out", .1, maxOut));
+                const min = Math.min(maxOut, model.minimumVisualDuration(project, item));
+                inspector.append(number(item.combeiro ? "Duração da cena (s)" : "Duração da foto (s)", item, "out", min, maxOut));
             } else {
                 inspector.append(fields(
                     number(original ? "Corte de entrada (s)" : "Entrada no áudio (s)", item, "in", model.time(minIn), item.out - .04),
@@ -502,8 +508,10 @@ async function startStudio() {
             actions.append(button("← Mover antes", () => moveVisual(item, -1), {disabled: i === 0}),
                 button("Mover depois →", () => moveVisual(item, 1), {disabled: i === project.visuals.length - 1}));
         }
-        actions.append(button("Remover da trilha", () => update(() => {
-            project[type] = project[type].filter(entry => entry.id !== item.id);
+        actions.append(button(item.combeiro ? "Remover cena e faixas vinculadas" : "Remover da trilha", () => update(() => {
+            const remove = () => { project[type] = project[type].filter(entry => entry.id !== item.id); };
+            if (type === "visuals") model.editVisuals(project, remove);
+            else remove();
             selection = null;
         }), {className: "remove"}));
         inspector.append(actions);
@@ -950,21 +958,35 @@ async function startStudio() {
         if (document.hidden && project) void flushSave().catch(() => {});
     });
 
-    const {setupCombeiro} = await import(root.dataset.combeiro);
-    setupCombeiro(model, root, {
-        isBusy: () => busy || Boolean(exporting),
-        async save({project: episode, files}) {
-            setBusy(true);
-            stopPlayback();
-            try {
-                await flushSave();
-                const saved = await store.create(episode, files);
-                projects.push(saved);
-                await loadProject(saved.id);
-            } finally {
-                setBusy(false);
+    const combeiroButton = byId("open-combeiro");
+    let openCombeiro;
+    combeiroButton.addEventListener("click", async () => {
+        combeiroButton.disabled = true;
+        try {
+            if (!openCombeiro) {
+                const {setupCombeiro} = await import(root.dataset.combeiro);
+                openCombeiro = setupCombeiro(model, root, {
+                    isBusy: () => busy || Boolean(exporting),
+                    async save({project: episode, files}) {
+                        setBusy(true);
+                        stopPlayback();
+                        try {
+                            await flushSave();
+                            const saved = await store.create(episode, files);
+                            projects.push(saved);
+                            await loadProject(saved.id);
+                        } finally {
+                            setBusy(false);
+                        }
+                    },
+                });
             }
-        },
+            if (!busy && !exporting) openCombeiro();
+        } catch (error) {
+            handleFailure(error);
+        } finally {
+            combeiroButton.disabled = busy;
+        }
     });
     projects.sort((a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
     await loadProject(projects[0]?.id);

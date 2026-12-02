@@ -11,6 +11,8 @@ from django.views.decorators.http import require_POST, require_safe
 
 from . import studio_voice
 
+STUDIO_VOICE_SLOT = "belletti-studio-voice-in-flight"
+
 
 def studio_navigation(request):
     return {"studio_visible": settings.BELLETTI_STUDIO_ENABLED and request.user.is_staff}
@@ -59,9 +61,11 @@ def studio_narration(request):
     ):
         return JsonResponse({"error": "Revise as cenas e o tamanho do roteiro."}, status=400)
 
-    key = f"belletti-studio-voice:{request.user.pk}"
-    if not cache.add(key, True, timeout=24):
-        return JsonResponse({"error": "Já existe uma narração em andamento. Tente em instantes."}, status=429)
+    if not cache.add(STUDIO_VOICE_SLOT, True, timeout=24):
+        return JsonResponse(
+            {"error": "O Estúdio está gerando outra narração. Tente em instantes."},
+            status=429, headers={"Retry-After": "24"},
+        )
     try:
         recordings = studio_voice.narrate([scene.strip() for scene in scenes], pace)
     except studio_voice.NarrationUnavailable:
@@ -69,5 +73,5 @@ def studio_narration(request):
             "error": "A voz está temporariamente indisponível. Tente novamente ou use áudios gravados.",
         }, status=503)
     finally:
-        cache.delete(key)
+        cache.delete(STUDIO_VOICE_SLOT)
     return JsonResponse({"recordings": recordings})

@@ -1,6 +1,10 @@
 """Run the monitor inside the existing web service, using PostgreSQL election."""
 import threading
 
+# Reserve HTTP capacity while an editor waits for the voice provider.
+# The start command or GUNICORN_CMD_ARGS can still override this setting.
+threads = 2
+
 
 def post_worker_init(worker):
     import logging

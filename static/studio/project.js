@@ -30,8 +30,7 @@ export function visualRanges(project) {
 }
 
 export function duration(project) {
-    const last = visualRanges(project).at(-1);
-    return last?.end ?? 0;
+    return project.visuals.reduce((end, clip) => time(end + clip.out - clip.in), 0);
 }
 
 export function editDuration(project) {
@@ -40,7 +39,77 @@ export function editDuration(project) {
 }
 
 export function activeVisual(project, timestamp) {
-    return visualRanges(project).find(range => timestamp >= range.start && timestamp < range.end);
+    let start = 0;
+    for (const clip of project.visuals) {
+        const end = time(start + clip.out - clip.in);
+        if (timestamp >= start && timestamp < end) return {clip, start, end};
+        start = end;
+    }
+    return undefined;
+}
+
+// Link tracks in drafts created before scenes tracked their own edits. The
+// saved narration IDs identify the original scene even if visuals moved.
+export function linkCombeiroTracks(project) {
+    if (!project.combeiro || project.combeiro.linkedTracks) return;
+    const scenes = visualRanges(project)
+        .filter(({clip}) => clip.combeiro)
+        .map(({clip, start, end}) => {
+            const voice = project.audio.find(item => item.id === clip.combeiro.voice);
+            if (voice) voice.scene = clip.id;
+            return {id: clip.id, start: voice?.start ?? start, length: end - start};
+        })
+        .sort((a, b) => a.start - b.start);
+    for (const type of ["titles", "captions"]) {
+        for (const cue of project[type]) {
+            if (!cue.glass) continue;
+            const owner = scenes.findLastIndex(scene => cue.start >= scene.start - .006);
+            if (owner < 0) continue;
+            const scene = scenes[owner];
+            const end = Math.min(scene.start + scene.length, scenes[owner + 1]?.start ?? Infinity);
+            if (cue.start < end - .005) cue.scene = scene.id;
+        }
+    }
+    project.combeiro.linkedTracks = true;
+}
+
+export function minimumVisualDuration(project, clip) {
+    if (!clip.combeiro) return .1;
+    const {start} = visualRanges(project).find(range => range.clip.id === clip.id);
+    const required = [
+        ...project.audio.filter(item => item.scene === clip.id).map(audioEnd),
+        ...project.captions.filter(item => item.scene === clip.id).map(item => item.end),
+        ...project.titles.filter(item => item.scene === clip.id).map(item => item.start + .04),
+    ];
+    // Preserve the narration and full captions when adjusting the visual duration.
+    return time(Math.max(.1, ...required.map(end => end - start)));
+}
+
+export function editVisuals(project, change) {
+    if (!project.combeiro) {
+        change();
+        return;
+    }
+    linkCombeiroTracks(project);
+    const index = () => new Map(visualRanges(project).map(range => [range.clip.id, range]));
+    const before = index();
+    change();
+    const after = index();
+    for (const type of ["audio", "titles", "captions"]) {
+        project[type] = project[type].filter(item => !item.scene || after.has(item.scene));
+        for (const item of project[type]) {
+            const old = before.get(item.scene);
+            const next = after.get(item.scene);
+            if (!old || !next || (old.start === next.start && old.end === next.end)) continue;
+            const delta = next.start - old.start;
+            item.start = time(Math.max(0, item.start + delta));
+            if (type !== "audio") {
+                const followsEnd = type === "titles" && Math.abs(item.end - old.end) < .012;
+                const end = followsEnd ? next.end : item.end + delta;
+                item.end = time(Math.max(item.start + .04, Math.min(LIMIT_SECONDS, end)));
+            }
+        }
+    }
 }
 
 export function audioEnd(clip) {
