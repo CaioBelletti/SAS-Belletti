@@ -320,6 +320,7 @@ class ItemPedidoCozinha(models.Model):
     prato = models.ForeignKey(Prato, on_delete=models.PROTECT)
     quantidade = models.PositiveIntegerField(default=1)
     preco_unitario = models.DecimalField(max_digits=8, decimal_places=2)
+    subtotal_promocional = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, editable=False)
     observacao = models.CharField("Observação (ex: sem cebola)", max_length=200, blank=True)
     preparo_concluido = models.BooleanField(default=False)
     iniciado_em = models.DateTimeField(null=True, blank=True)
@@ -338,7 +339,10 @@ class ItemPedidoCozinha(models.Model):
 
     @property
     def subtotal(self):
-        return self.quantidade * (self.preco_unitario + self.preco_adicionais_unitario)
+        base = self.subtotal_promocional
+        if base is None:
+            base = self.quantidade * self.preco_unitario
+        return base + self.quantidade * self.preco_adicionais_unitario
 
     @property
     def estacao(self):
@@ -442,6 +446,10 @@ class PromocaoCardapio(models.Model):
     def disponivel_agora(self):
         agora = timezone.now()
         return self.ativa and (not self.inicio or self.inicio <= agora) and (not self.fim or self.fim >= agora)
+
+    def itens_disponiveis(self):
+        itens = list(self.itens.all())
+        return itens if all(item.prato.disponivel and item.quantidade >= 1 for item in itens) else []
 
 
 class ItemPromocao(models.Model):
