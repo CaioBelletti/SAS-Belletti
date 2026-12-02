@@ -1,3 +1,5 @@
+import {drawCombeiro} from "./combeiro-render.js";
+
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
@@ -28,9 +30,9 @@ function wraps(ctx, text, limit) {
 function overlay(ctx, layer, timestamp) {
     const serif = layer.style === "editorial";
     const font = serif ? "italic 700 Georgia, serif" : "800 system-ui, sans-serif";
-    const limit = WIDTH * .82;
+    const limit = WIDTH * (layer.limit ?? .82);
     let size = WIDTH * layer.size;
-    const text = layer.style === "plain" || serif ? layer.text : layer.text.toLocaleUpperCase("pt-BR");
+    const text = layer.style === "plain" || layer.sentenceCase || serif ? layer.text : layer.text.toLocaleUpperCase("pt-BR");
     const setFont = () => { ctx.font = font.replace(/700|800/, "$& " + size + "px"); };
     setFont();
     let lines = wraps(ctx, text, limit);
@@ -56,12 +58,25 @@ function overlay(ctx, layer, timestamp) {
     ctx.translate(x, y + dy);
     ctx.scale(zoom, zoom);
     ctx.globalAlpha = layer.motion === "none" ? 1 : smooth;
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
+    if (layer.glass) {
+        ctx.beginPath();
+        ctx.roundRect(-width / 2 - 30, -height / 2 - 15, width + 60, height + 30, 24);
+        ctx.fillStyle = "#15172bc9";
+        ctx.fill();
+        ctx.strokeStyle = "#cfd5fb49";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(2, size * .075);
     ctx.strokeStyle = "#15101bdc";
     const tokenCount = lines.reduce((count, line) => count + line.split(" ").filter(Boolean).length, 0);
-    const step = Math.floor(elapsed / (layer.end - layer.start) * tokenCount);
+    const marks = layer.wordText === layer.text && layer.wordTimes?.length === tokenCount ? layer.wordTimes : null;
+    const step = marks
+        ? Math.max(0, marks.findLastIndex(mark => mark <= elapsed + .016))
+        : Math.floor(elapsed / (layer.end - layer.start) * tokenCount);
     let word = 0;
     for (const [index, line] of lines.entries()) {
         const top = (index - (lines.length - 1) / 2) * lineHeight;
@@ -98,12 +113,13 @@ function drawVisual(ctx, visual, source, elapsed) {
     ctx.drawImage(source, (WIDTH - w) / 2 + visual.x * WIDTH, (HEIGHT - h) / 2 + visual.y * HEIGHT, w, h);
 }
 
-export function drawFrame(canvas, project, timestamp, visual, source, elapsed = 0) {
+export function drawFrame(canvas, project, timestamp, visual, source, elapsed = 0, assets) {
     const ctx = canvas.getContext("2d", {alpha: false});
     ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     ctx.fillStyle = project.background;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    if (visual && source) drawVisual(ctx, visual, source, elapsed);
+    if (visual?.combeiro && source) drawCombeiro(ctx, project, visual, source, elapsed, timestamp, assets);
+    else if (visual && source) drawVisual(ctx, visual, source, elapsed);
     return visibleLayers(project, timestamp).map(layer => overlay(ctx, layer, timestamp));
 }
 
@@ -245,7 +261,7 @@ export async function exportReel({project, model, assets, engineUrl, aacUrl, sig
                     const stamp = frame / fps;
                     const source = pictures ? (await pictures.next()).value?.canvas : asset.element;
                     if (!source) throw new Error(`Não foi possível ler um quadro de “${asset.name}”.`);
-                    drawFrame(canvas, project, stamp, clip, source, stamp - start);
+                    drawFrame(canvas, project, stamp, clip, source, stamp - start, assets);
                     await video.add(stamp, 1 / fps);
                     if (frame % 6 === 0) {
                         progress(.10 + .87 * frame / frames, "Renderizando imagem, título e legendas…");

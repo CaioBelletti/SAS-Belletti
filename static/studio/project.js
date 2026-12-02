@@ -141,6 +141,15 @@ export async function openStudioStorage(user) {
             tx.objectStore("files").put(file, id);
             await done;
         },
+        async create(project, files) {
+            const tx = db.transaction(["projects", "files"], "readwrite");
+            const done = transactionDone(tx);
+            const saved = {...project, revision: 1, savedAt: new Date().toISOString()};
+            tx.objectStore("projects").add(saved);
+            for (const [id, file] of files) tx.objectStore("files").add(file, id);
+            await done;
+            return saved;
+        },
         async save(project) {
             const tx = db.transaction("projects", "readwrite");
             const done = transactionDone(tx);

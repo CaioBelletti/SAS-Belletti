@@ -40,6 +40,7 @@ urlpatterns = [
     path("relatorios/", include("relatorios.urls")),
     path("pdv/", include("vendas.urls")),
     path("estudio/", studio_views.studio, name="belletti_studio"),
+    path("estudio/narracao/", studio_views.studio_narration, name="belletti_studio_narration"),
     path("tcg-hunter/", include("tcg_hunter.urls")),
     path("suprimentos/", include("suprimentos.urls")),
     path("financeiro/", include("financeiro.urls")),

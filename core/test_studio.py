@@ -1,15 +1,23 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 
-class StudioAccessTests(TestCase):
+from .studio_voice import NarrationUnavailable
+
+
+class StudioUsers:
+
     @classmethod
     def setUpTestData(cls):
         users = get_user_model()
         cls.staff = users.objects.create_user("studio-editor", is_staff=True)
         cls.seller = users.objects.create_user("studio-seller")
 
+
+class StudioAccessTests(StudioUsers, TestCase):
     @override_settings(BELLETTI_STUDIO_ENABLED=False)
     def test_disabled_environment_keeps_editor_unavailable(self):
         self.client.force_login(self.staff)
@@ -26,3 +34,41 @@ class StudioAccessTests(TestCase):
         self.assertContains(response, "Estúdio de Reels")
         self.assertContains(response, f'data-user="{self.staff.pk}"')
         self.assertIn("no-store", response.headers["Cache-Control"])
+
+
+@override_settings(BELLETTI_STUDIO_ENABLED=True)
+class StudioNarrationTests(StudioUsers, TestCase):
+    payload = {"scenes": ["O Oráculo entrou.", "A Consulta resolve primeiro."], "pace": "natural"}
+
+    def post(self, payload):
+        return self.client.post(reverse("belletti_studio_narration"), payload,
+                                content_type="application/json", secure=True)
+
+    def test_voice_requires_staff_and_csrf(self):
+        self.assertEqual(self.post(self.payload).status_code, 302)
+        self.client.force_login(self.seller)
+        self.assertEqual(self.post(self.payload).status_code, 403)
+        protected = Client(enforce_csrf_checks=True)
+        protected.force_login(self.staff)
+        self.assertEqual(protected.post(reverse("belletti_studio_narration"), self.payload,
+                                       content_type="application/json", secure=True).status_code, 403)
+
+    def test_invalid_request_does_not_start_synthesis(self):
+        self.client.force_login(self.staff)
+        with patch("core.studio_voice.narrate") as narrate:
+            for invalid in ({}, {"scenes": ["x" * 421], "pace": "natural"},
+                            {"scenes": [{}], "pace": "natural"}, {"scenes": ["teste"], "pace": []}):
+                self.assertEqual(self.post(invalid).status_code, 400)
+            narrate.assert_not_called()
+
+    def test_provider_failure_can_be_retried(self):
+
+        self.client.force_login(self.staff)
+        recordings = [{"audio": "AA==", "words": [{"text": "Oráculo", "start": .3, "end": .7}]}] * 2
+        with patch("core.studio_voice.narrate", side_effect=[NarrationUnavailable, recordings]) as narrate:
+            self.assertEqual(self.post(self.payload).status_code, 503)
+            response = self.post(self.payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"recordings": recordings})
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        narrate.assert_called_with(self.payload["scenes"], "natural")

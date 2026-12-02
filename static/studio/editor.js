@@ -49,6 +49,7 @@ async function startStudio() {
         projectSelect.disabled = value;
         byId("new-project").disabled = value;
         byId("import-media").disabled = value;
+        byId("open-combeiro").disabled = value;
         updateControls();
     }
 
@@ -298,8 +299,9 @@ async function startStudio() {
     }
 
     function renderAssets() {
-        byId("media-count").textContent = `${project.assets.length} ${project.assets.length === 1 ? "arquivo" : "arquivos"}`;
-        byId("assets").replaceChildren(...project.assets.map(info => {
+        const library = project.assets.filter(info => !info.system);
+        byId("media-count").textContent = `${library.length} ${library.length === 1 ? "arquivo" : "arquivos"}`;
+        byId("assets").replaceChildren(...library.map(info => {
             const asset = assets.get(info.id);
             const row = document.createElement("li");
             row.className = "asset";
@@ -464,7 +466,7 @@ async function startStudio() {
             name.textContent = asset?.name ?? "Arquivo indisponível";
             inspector.append(name);
             if (original && asset?.kind === "image") {
-                inspector.append(number("Duração da foto (s)", item, "out", .1, maxOut));
+                inspector.append(number(item.combeiro ? "Duração da cena (s)" : "Duração da foto (s)", item, "out", .1, maxOut));
             } else {
                 inspector.append(fields(
                     number(original ? "Corte de entrada (s)" : "Entrada no áudio (s)", item, "in", model.time(minIn), item.out - .04),
@@ -554,7 +556,7 @@ async function startStudio() {
         ruler.replaceChildren(...marks);
         const map = new Map(project.assets.map(asset => [asset.id, asset.name]));
         renderLane("video", model.visualRanges(project).map(range =>
-            ({...range, text: map.get(range.clip.asset) || "Clipe"})), "visuals", total);
+            ({...range, text: range.clip.title || map.get(range.clip.asset) || "Clipe"})), "visuals", total);
         renderLane("audio", project.audio.map(clip =>
             ({clip, start: clip.start, end: model.audioEnd(clip), text: map.get(clip.asset) || "Áudio"})), "audio", total);
         for (const [type, lane] of [["titles", "title"], ["captions", "caption"]]) {
@@ -656,7 +658,7 @@ async function startStudio() {
         const range = model.activeVisual(project, timestamp);
         const asset = range && assets.get(range.clip.asset);
         const source = asset && (asset.kind === "image" || asset.element.readyState >= 2) ? asset.element : null;
-        boxes = renderer.drawFrame(canvas, project, timestamp, range?.clip, source, timestamp - (range?.start ?? 0));
+        boxes = renderer.drawFrame(canvas, project, timestamp, range?.clip, source, timestamp - (range?.start ?? 0), assets);
         const selectionBounds = boxes.find(box => box.id === selection?.id);
         overlayBox.hidden = !selectionBounds || playing;
         if (selectionBounds) {
@@ -948,6 +950,22 @@ async function startStudio() {
         if (document.hidden && project) void flushSave().catch(() => {});
     });
 
+    const {setupCombeiro} = await import(root.dataset.combeiro);
+    setupCombeiro(model, root, {
+        isBusy: () => busy || Boolean(exporting),
+        async save({project: episode, files}) {
+            setBusy(true);
+            stopPlayback();
+            try {
+                await flushSave();
+                const saved = await store.create(episode, files);
+                projects.push(saved);
+                await loadProject(saved.id);
+            } finally {
+                setBusy(false);
+            }
+        },
+    });
     projects.sort((a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
     await loadProject(projects[0]?.id);
 }

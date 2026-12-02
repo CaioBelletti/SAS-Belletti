@@ -17,6 +17,8 @@
       data-model="{% static 'studio/project.js' %}"
       data-renderer="{% static 'studio/render.js' %}"
       data-media-engine="{% static 'studio/vendor/mediabunny-1.66.5.js' %}"
+      data-narration="{% url 'belletti_studio_narration' %}"
+      data-combeiro="{% static 'studio/combeiro-project.js' %}"
       data-aac-engine="{% static 'studio/vendor/aac-encoder-1.66.5.js' %}">
     <header class="workspace-bar">
         <a class="return" href="{% url 'relatorios:dashboard' %}" aria-label="Voltar ao SAS Belletti">
@@ -35,6 +37,7 @@
         <div class="workspace-actions">
             <button id="undo" type="button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled>↶</button>
             <button id="redo" type="button" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled>↷</button>
+            <button id="open-combeiro" type="button">Dica do Combeiro</button>
             <button id="export-video" type="button" class="primary" disabled>Exportar MP4</button>
         </div>
     </header>
@@ -138,6 +141,42 @@
         </div>
     </section>
 
+    <dialog id="combeiro-dialog" class="episode-dialog" aria-labelledby="combeiro-heading">
+        <form>
+            {% csrf_token %}
+            <h2 id="combeiro-heading">Novo episódio da Dica do Combeiro</h2>
+            <div class="episode-fields">
+                <label><span>Nome do projeto</span><input id="combeiro-name" maxlength="90" placeholder="Dica do Combeiro"></label>
+                <label><span>Ritmo da voz</span><select id="combeiro-pace">
+                    <option value="natural">Natural</option>
+                    <option value="pausada">Mais pausado</option>
+                    <option value="dinamica">Mais dinâmico</option>
+                </select></label>
+            </div>
+            <p class="inspector-help">O roteiro das cenas sem gravação é enviado ao serviço de voz. O projeto fica salvo neste navegador.</p>
+            <div id="combeiro-scenes" class="episode-scenes"></div>
+            <div class="episode-actions">
+                <button id="combeiro-add" type="button">Adicionar cena</button>
+                <button id="combeiro-example" type="button">Abrir exemplo do Oráculo</button>
+                <button id="combeiro-close" type="button">Fechar</button>
+                <button id="combeiro-build" class="primary" type="submit">Montar episódio</button>
+            </div>
+            <p id="combeiro-status" class="inspector-help" role="status" aria-live="polite"></p>
+        </form>
+    </dialog>
+    <script type="application/json" id="combeiro-assets">{
+        "portrait":"{% static 'studio/combeiro/apresentador.webp' %}",
+        "brand":"{% static 'studio/combeiro/identidade.webp' %}",
+        "demo":"{% static 'studio/combeiro/exemplo.json' %}",
+        "oraculo":"{% static 'studio/combeiro/oraculo.webp' %}",
+        "consulta":"{% static 'studio/combeiro/consulta.webp' %}",
+        "W":"{% static 'studio/combeiro/W.png' %}",
+        "U":"{% static 'studio/combeiro/U.png' %}",
+        "B":"{% static 'studio/combeiro/B.png' %}",
+        "R":"{% static 'studio/combeiro/R.png' %}",
+        "G":"{% static 'studio/combeiro/G.png' %}",
+        "C":"{% static 'studio/combeiro/C.png' %}"
+    }</script>
     <dialog id="export-dialog">
         <form method="dialog">
             <h2>Exportar Reel</h2>

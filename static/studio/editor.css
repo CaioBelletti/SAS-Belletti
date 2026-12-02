@@ -230,3 +230,21 @@ dialog progress { width: 100%; accent-color: var(--accent); }
     .track-labels span { font-size: 9px; padding-left: 4px; }
     .timeline-footer { padding-left: 78px; }
 }
+
+.episode-dialog { width: min(730px, calc(100vw - 24px)); max-height: 90dvh; }
+.episode-dialog form { display: grid; gap: 12px; text-align: left; }
+.episode-fields { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+.episode-dialog label { display: grid; min-width: 0; gap: 4px; }
+.episode-dialog label span { color: var(--muted); font-size: 12px; }
+.episode-dialog label input, .episode-dialog label textarea { width: 100%; }
+.episode-dialog textarea { resize: vertical; }
+.episode-scenes { display: grid; gap: 8px; }
+.episode-scene { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.episode-scene label { margin: 8px 0; }
+.episode-scene summary { color: var(--ink); font-weight: 650; }
+.episode-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.episode-actions .primary { margin-left: auto; }
+@media (max-width: 520px) {
+    .episode-fields { grid-template-columns: 1fr; }
+    .workspace-actions { flex-wrap: wrap; }
+}
