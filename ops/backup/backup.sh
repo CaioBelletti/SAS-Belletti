@@ -11,7 +11,11 @@ pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" > /tmp/d.dump
 pg_restore --list /tmp/d.dump > /dev/null
 SIZE=$(wc -c < /tmp/d.dump)
 aws --endpoint-url "$ENDPOINT" s3 cp /tmp/d.dump "s3://$BUCKET/$KEY" --only-show-errors
-echo "backup ok key=$KEY bytes=$SIZE sha256=$(sha256sum /tmp/d.dump | cut -d' ' -f1)"
+HASH=$(sha256sum /tmp/d.dump | cut -d' ' -f1)
+echo "backup ok key=$KEY bytes=$SIZE sha256=$HASH"
+if [ "${1:-}" = "--ensaiar" ]; then
+    exec /verify.sh "$KEY" "$HASH"
+fi
 aws --endpoint-url "$ENDPOINT" s3 ls "s3://$BUCKET/pg/" | awk '{print $4}' | grep '\.dump$' | sort -r | tail -n +$((KEEP+1)) | while read -r k; do
   aws --endpoint-url "$ENDPOINT" s3 rm "s3://$BUCKET/pg/$k" --only-show-errors && echo "retention removed $k"
 done
