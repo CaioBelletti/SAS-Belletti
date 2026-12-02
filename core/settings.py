@@ -155,15 +155,18 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
-# Imagens de produto. ATENÇÃO: no Railway, o disco é temporário — se
-# você fizer redeploy, as imagens enviadas aqui se perdem. Pra guardar
-# de verdade em produção, o ideal é usar um serviço externo (Cloudinary,
-# S3, etc). Localmente funciona sem problema nenhum.
+# Arquivos legados continuam no MEDIA_ROOT. O recurso opcional guarda as
+# fotos públicas no PostgreSQL e mantém os mesmos URLs.
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+BELLETTI_MEDIA_PERSISTENTE = config("BELLETTI_MEDIA_PERSISTENTE", default=False, cast=bool)
+BELLETTI_MEDIA_ORIGEM_LEGADA = config("BELLETTI_MEDIA_ORIGEM_LEGADA", default="").strip()
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": (
+            "core.media_storage.ArmazenamentoImagensPersistentes" if BELLETTI_MEDIA_PERSISTENTE
+            else "django.core.files.storage.FileSystemStorage"
+        ),
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",

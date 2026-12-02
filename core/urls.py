@@ -1,12 +1,11 @@
-from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
-from django.views.static import serve
 
 from core.backup_views import baixar_backup
 from core.pwa_views import sw_view
+from core.media_views import imagem_publica
 from cozinha import views as cozinha_views
 from seguranca import views as seguranca_views
 
@@ -99,7 +98,6 @@ urlpatterns = [
     ),
     re_path(
         r"^media/(?!backups_privados/)(?P<path>.*)$",
-        serve,
-        {"document_root": settings.MEDIA_ROOT},
+        imagem_publica,
     ),
 ]
