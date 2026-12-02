@@ -98,6 +98,28 @@ class IdempotenciaPedidoTests(TestCase):
                     self.assertFalse(RequisicaoPedido.objects.exists())
 
 class FluxoIntegradoTests(TestCase):
+    def test_kitchen_detects_a_replacement_order_and_can_refresh_the_content(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from .models import PedidoCozinha
+
+        self.client.force_login(get_user_model().objects.create_user(username="cozinha-teste", is_staff=True))
+        antigo = PedidoCozinha.objects.create(nome_para_chamar="Pedido antigo")
+        dados = reverse("cozinha:dados_painel")
+        anterior = self.client.get(dados, secure=True).json()
+        antigo.status = "cancelado"
+        antigo.save(update_fields=["status"])
+        novo = PedidoCozinha.objects.create(nome_para_chamar="Pedido novo")
+        atual = self.client.get(dados, secure=True).json()
+        self.assertEqual(anterior["recebidos"], atual["recebidos"])
+        self.assertEqual(atual["ids_recebidos"], [novo.pk])
+        self.assertNotEqual(anterior["revisao"], atual["revisao"])
+
+        fragmento = self.client.get(reverse("cozinha:painel"), {"conteudo": "1"}, secure=True)
+        self.assertContains(fragmento, f'data-pedido-id="{novo.pk}"')
+        self.assertNotContains(fragmento, "Pedido antigo")
+        self.assertNotContains(fragmento, 'id="btnSomCozinha"')
+
     def test_two_customers_kitchen_and_waiter(self):
         from decimal import Decimal
         from django.contrib.auth import get_user_model

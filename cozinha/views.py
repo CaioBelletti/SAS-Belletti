@@ -1,6 +1,7 @@
 import hashlib
 import json
 import uuid
+from collections import Counter
 from decimal import Decimal
 
 from django.contrib import messages
@@ -401,7 +402,10 @@ def painel_cozinha(request):
             "atrasados": sum(1 for p in list(pedidos_recebidos) + list(pedidos_preparo) if p.nivel_atraso in ["atrasado", "critico"]),
         },
     }
-    return render(request, "cozinha/painel.html", contexto)
+    template = "cozinha/painel.html"
+    if request.GET.get("conteudo") == "1":
+        template += "#conteudo_cozinha"
+    return render(request, template, contexto)
 
 
 @login_required
@@ -439,12 +443,17 @@ def alternar_checklist(request, checklist_id):
 @login_required
 def dados_painel(request):
     ativos = PedidoCozinha.objects.exclude(status__in=["entregue", "cancelado"])
+    pedidos = list(ativos.order_by("pk").values_list("pk", "status", "prioridade"))
+    chamados = list(ChamadoAtendente.objects.filter(atendido=False).order_by("pk").values_list("pk", flat=True))
+    contagens = Counter(status for _, status, _ in pedidos)
     return JsonResponse({
-        "recebidos": ativos.filter(status="recebido").count(),
-        "em_preparo": ativos.filter(status="em_preparo").count(),
-        "prontos": ativos.filter(status="pronto").count(),
-        "em_entrega": ativos.filter(status="em_entrega").count(),
-        "chamados": ChamadoAtendente.objects.filter(atendido=False).count(),
+        "recebidos": contagens["recebido"],
+        "em_preparo": contagens["em_preparo"],
+        "prontos": contagens["pronto"],
+        "em_entrega": contagens["em_entrega"],
+        "chamados": len(chamados),
+        "ids_recebidos": [pk for pk, status, _ in pedidos if status == "recebido"],
+        "revisao": hashlib.sha256(json.dumps([pedidos, chamados]).encode()).hexdigest(),
         "atualizado_em": timezone.localtime().strftime("%H:%M:%S"),
     })
 
