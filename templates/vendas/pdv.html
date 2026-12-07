@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static l10n %}
 {% block title %}PDV — Belletti Cards Universe{% endblock %}
 
 {% block extra_head %}
@@ -140,6 +140,14 @@
     .mensagem { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
     .mensagem.erro { background: #f26d6d22; color: #f26d6d; border: 1px solid #f26d6d55; }
     .mensagem.sucesso { background: #4ade8022; color: #4ade80; border: 1px solid #4ade8055; }
+    #modoFeira { margin-bottom:16px; }
+    #modoFeira summary { cursor:pointer; font-weight:650; color:var(--text-primary); }
+    #modoFeira p { margin:8px 0; color:var(--text-muted); font-size:13px; }
+    #modoFeira button { border:1px solid var(--border); border-radius:8px; padding:9px 12px; min-height:40px; background:var(--bg-2); color:var(--text-primary); cursor:pointer; }
+    #modoFeira button:disabled { opacity:.55; cursor:not-allowed; }
+    #modoFeira a[hidden] { display:none; }
+    #feiraVendas { margin:8px 0 0; padding-left:20px; color:var(--text-muted); font-size:13px; }
+    #indicadorOffline:not(:empty) { padding:10px 12px; color:var(--text-primary); border:1px solid var(--border); border-radius:8px; background:var(--bg-2); }
     @media (max-width:640px) {
         .carrinho-item { grid-template-columns:3.5rem 4.25rem minmax(0,1fr) 32px; gap:6px; }
         .carrinho-item .item-icon,.carrinho-header { display:none !important; }
@@ -166,7 +174,20 @@
     </div>
 </div>
 
-<div id="indicadorOffline" style="display:none;"></div>
+<details class="card" id="modoFeira" data-operador="{{ request.user.pk|unlocalize }}" data-pagina-feira="{% if pagina_feira %}1{% else %}0{% endif %}">
+    <summary>Modo Feira</summary>
+    <p id="situacaoFeira">Prepare o aparelho com internet antes de sair.</p>
+    <div class="pdv-actions">
+        <button type="button" id="prepararFeira">Preparar para a feira</button>
+        <button type="button" id="sincronizarFeira">Sincronizar vendas</button>
+        {% if pagina_feira %}<a href="{% url 'vendas:pdv' %}" id="pdvCompletoFeira" hidden>Voltar ao PDV completo</a>{% endif %}
+        {% if perms.vendas.view_vendaofflinependente %}<a href="{% url 'admin:vendas_vendaofflinependente_changelist' %}" id="revisarFeira" hidden>Consultar vendas em revisão</a>{% endif %}
+    </div>
+    <p id="indicadorOffline" role="status"></p>
+    <p id="feiraContagem" aria-live="polite"></p>
+    <p id="feiraAviso" role="status"></p>
+    <ul id="feiraVendas"></ul>
+</details>
 <div id="mensagemArea" role="status"></div>
 
 <div class="pdv-layout">
@@ -889,7 +910,24 @@ document.getElementById('btnFinalizar').addEventListener('click', async () => {
     }
     payload.uuid_offline = ultimoEnvio.uuid;
 
+    async function guardarOffline(verificarEnvio) {
+        try {
+            const registro = await enfileirarVendaOffline(payload, verificarEnvio);
+            mostrarMensagem(registro.somenteConfirmar
+                ? 'Envio pendente de conferência. O sistema verificará o registro ao reconectar.'
+                : 'Venda salva no aparelho e aguardando sincronização.', 'atencao');
+            resetarFormulario();
+            await atualizarIndicadorOffline();
+        } catch (erro) {
+            mostrarMensagem(erro.message || 'Falha ao guardar a venda no aparelho. Confira a fila antes de repetir.', 'erro');
+        }
+    }
+
     try {
+        if (!navigator.onLine) {
+            await guardarOffline(false);
+            return;
+        }
         const resp = await fetch('/pdv/api/finalizar/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
@@ -901,6 +939,9 @@ document.getElementById('btnFinalizar').addEventListener('click', async () => {
             return;
         }
         const data = await resp.json();
+        if (data.ok) {
+            await registrarNoAparelho(payload, { offline: false, vendaId: data.venda_id }).catch(() => {});
+        }
         if (data.ok && data.pendente_aprovacao) {
             mostrarMensagem(data.mensagem || 'Venda enviada pra aprovação — aguarde a liberação do gerente.', 'atencao');
             resetarFormulario();
@@ -911,16 +952,7 @@ document.getElementById('btnFinalizar').addEventListener('click', async () => {
             mostrarMensagem(data.erro || 'Erro ao finalizar a venda.', 'erro');
         }
     } catch (err) {
-        // Sem conexão de verdade (não é erro de validação, é falha de rede)
-        // — guarda a venda no navegador e sincroniza sozinho quando voltar.
-        try {
-            await enfileirarVendaOffline(payload);
-            mostrarMensagem('Sem conexão — venda salva no aparelho e será sincronizada automaticamente assim que a internet voltar.', 'sucesso');
-            resetarFormulario();
-            if (typeof atualizarIndicadorOffline === 'function') atualizarIndicadorOffline();
-        } catch (e2) {
-            mostrarMensagem('Sem conexão e não consegui salvar a venda localmente. Anote os itens manualmente.', 'erro');
-        }
+        await guardarOffline(true);
     } finally {
         enviando = false;
         painel.inert = false;

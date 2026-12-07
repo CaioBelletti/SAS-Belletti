@@ -9,7 +9,7 @@ from django.urls import reverse
 from catalogo.models import Categoria, MovimentacaoEstoque, Produto, Reserva
 from financeiro.models import ContaReceber, MovimentoCaixa
 
-from .models import CupomDesconto, ItemVenda, PagamentoVenda, Venda
+from .models import Cliente, CupomDesconto, ItemVenda, PagamentoVenda, Venda, VendaOfflinePendente
 from .services import EstoqueInsuficienteError, fechar_venda
 
 
@@ -111,8 +111,10 @@ class FluxoPDVTest(TestCase):
         self.assertEqual(primeira.status_code, 200, primeira.json())
         novamente = self.postar("api_finalizar_venda", self.payload)
         self.assertEqual(primeira.json(), novamente.json())
-        sincronizacao = self.postar("api_sincronizar_offline", {"vendas": [self.payload]}).json()
+        verificar_envio = {**self.payload, "somente_confirmar_envio": True}
+        sincronizacao = self.postar("api_sincronizar_offline", {"vendas": [verificar_envio]}).json()
         self.assertTrue(sincronizacao["resultados"][0]["ja_processada"])
+        self.assertEqual(sincronizacao["resultados"][0]["venda_id"], primeira.json()["venda_id"])
         self.assertEqual(Venda.objects.count(), 1)
         self.assertEqual(ContaReceber.objects.count(), 1)
         self.produto.refresh_from_db()
@@ -153,3 +155,31 @@ class FluxoPDVTest(TestCase):
         self.assertEqual(Venda.objects.get().total, Decimal("153.00"))
         self.assertEqual(PagamentoVenda.objects.get(forma_pagamento="credito_parcelado").parcelas, 2)
         self.assertEqual(set(ContaReceber.objects.values_list("status", flat=True)), {"pendente", "recebido"})
+
+    def test_pagina_preparada_nao_expõe_dados_de_clientes_no_aparelho(self):
+        Cliente.objects.create(nome="Cliente de teste do catálogo conectado")
+        url = reverse("vendas:pdv")
+        self.assertContains(self.client.get(url, secure=True), "Cliente de teste do catálogo conectado")
+        resposta = self.client.get(url, {"feira": "1"}, secure=True)
+        self.assertContains(resposta, 'data-pagina-feira="1"')
+        self.assertContains(resposta, "Preparar para a feira")
+        self.assertNotContains(resposta, "Cliente de teste do catálogo conectado")
+
+    def test_recusa_sincronizacao_por_outro_operador(self):
+        self.payload["operador_offline"] = 999999
+        resposta = self.postar("api_sincronizar_offline", {"vendas": [self.payload]}).json()["resultados"][0]
+        self.assertFalse(resposta["ok"])
+        self.assertIn("conta que registrou", resposta["erro"])
+        self.assertFalse(Venda.objects.exists())
+
+    def test_envio_incerto_sem_registro_vai_para_revisao_sem_criar_venda(self):
+        self.payload["somente_confirmar_envio"] = True
+        dados = {"vendas": [self.payload]}
+        primeira = self.postar("api_sincronizar_offline", dados).json()["resultados"][0]
+        self.assertTrue(primeira["pendente_revisao"])
+        repetida = self.postar("api_sincronizar_offline", dados).json()["resultados"][0]
+        self.assertEqual(primeira, repetida)
+        self.assertEqual(VendaOfflinePendente.objects.count(), 1)
+        self.assertFalse(Venda.objects.exists())
+        self.produto.refresh_from_db()
+        self.assertEqual(self.produto.estoque_atual, 5)

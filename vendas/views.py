@@ -8,6 +8,7 @@ from django.db.models import Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from catalogo.models import Produto
@@ -32,8 +33,10 @@ def _produtos_para_pdv():
 
 
 @login_required
+@never_cache
 def pdv(request):
-    clientes = Cliente.objects.order_by("nome")
+    pagina_feira = request.GET.get("feira") == "1"
+    clientes = Cliente.objects.none() if pagina_feira else Cliente.objects.order_by("nome")
     config_fidelidade = get_config_fidelidade()
     clientes_pontos = {
         str(c.id): {
@@ -49,7 +52,8 @@ def pdv(request):
         "clientes": clientes,
         "clientes_pontos": clientes_pontos,
         "valor_resgate_ponto": config_fidelidade.valor_resgate_ponto,
-        "fidelidade_ativa": config_fidelidade.ativo,
+        "fidelidade_ativa": config_fidelidade.ativo and not pagina_feira,
+        "pagina_feira": pagina_feira,
     })
 
 
@@ -374,7 +378,9 @@ def api_produtos_offline(request):
         }
         for p in produtos
     ]
-    return JsonResponse({"produtos": dados, "gerado_em": timezone.now().isoformat()})
+    resposta = JsonResponse({"produtos": dados, "gerado_em": timezone.now().isoformat(), "operador_id": request.user.pk})
+    resposta["Cache-Control"] = "no-store"
+    return resposta
 
 
 @login_required
@@ -396,38 +402,71 @@ def api_sincronizar_offline(request):
     except json.JSONDecodeError:
         return JsonResponse({"ok": False, "erro": "Dados inválidos."}, status=400)
 
-    vendas_offline = dados.get("vendas", [])
+    vendas_offline = dados.get("vendas", []) if isinstance(dados, dict) else None
+    if not isinstance(vendas_offline, list):
+        return JsonResponse({"ok": False, "erro": "Fila de vendas inválida."}, status=400)
     resultados = []
 
     for venda_payload in vendas_offline:
+        if not isinstance(venda_payload, dict):
+            continue
         uuid_offline = venda_payload.get("uuid_offline")
-        if not uuid_offline:
-            resultados.append({"uuid_offline": None, "ok": False, "erro": "Sem identificador único."})
+        try:
+            uuid_offline = str(UUID(str(uuid_offline)))
+        except ValueError:
+            resultados.append({"uuid_offline": None, "ok": False, "erro": "Identificador da venda inválido."})
             continue
 
-        if Venda.objects.filter(uuid_offline=uuid_offline).exists():
-            resultados.append({"uuid_offline": uuid_offline, "ok": True, "ja_processada": True})
+        operador = venda_payload.get("operador_offline")
+        if operador is not None and str(operador) != str(request.user.pk):
+            resultados.append({"uuid_offline": uuid_offline, "ok": False, "erro": "Entre com a conta que registrou a venda."})
             continue
 
-        if VendaOfflinePendente.objects.filter(uuid_offline=uuid_offline, resolvida=False).exists():
-            resultados.append({"uuid_offline": uuid_offline, "ok": False, "erro": "Já está pendente de revisão manual."})
+        anterior = Venda.objects.filter(uuid_offline=uuid_offline, vendedor=request.user).first()
+        if anterior:
+            resultados.append(_resultado_offline(anterior, ja_processada=True))
+            continue
+
+        pendente = VendaOfflinePendente.objects.filter(uuid_offline=uuid_offline).first()
+        if pendente:
+            resultados.append(_resultado_revisao_offline(pendente))
             continue
 
         try:
+            if venda_payload.get("somente_confirmar_envio"):
+                raise ValueError("A venda não foi confirmada no envio original. Confira o pagamento e o estoque antes de registrá-la.")
             venda = _processar_venda_payload(venda_payload, request.user, uuid_offline=uuid_offline)
             from auditoria.models import registrar
             registrar(
                 request.user, "venda_fechada",
                 f"Venda #{venda.id} — R$ {venda.total} (sincronizada do modo offline)", request=request,
             )
-            resultados.append({"uuid_offline": uuid_offline, "ok": True, "venda_id": venda.id})
+            resultados.append(_resultado_offline(venda))
         except (EstoqueInsuficienteError, PontosInsuficientesError, CupomInvalidoError, ValeInvalidoError, ValueError, Produto.DoesNotExist, KeyError, TypeError) as exc:
-            VendaOfflinePendente.objects.create(
-                uuid_offline=uuid_offline, payload_json=json.dumps(venda_payload), erro=str(exc),
+            pendente, _ = VendaOfflinePendente.objects.get_or_create(
+                uuid_offline=uuid_offline,
+                defaults={"payload_json": json.dumps(venda_payload), "erro": str(exc)},
             )
-            resultados.append({"uuid_offline": uuid_offline, "ok": False, "erro": str(exc), "pendente_revisao": True})
+            resultados.append(_resultado_revisao_offline(pendente))
         except IntegrityError:
-            ja_processada = Venda.objects.filter(uuid_offline=uuid_offline, vendedor=request.user).exists()
-            resultados.append({"uuid_offline": uuid_offline, "ok": ja_processada, "ja_processada": ja_processada})
+            anterior = Venda.objects.filter(uuid_offline=uuid_offline, vendedor=request.user).first()
+            resultados.append(
+                _resultado_offline(anterior, ja_processada=True)
+                if anterior else {"uuid_offline": uuid_offline, "ok": False}
+            )
 
     return JsonResponse({"ok": True, "resultados": resultados})
+
+
+def _resultado_offline(venda, *, ja_processada=False):
+    return {
+        "uuid_offline": venda.uuid_offline, "ok": True, "venda_id": venda.pk,
+        "ja_processada": ja_processada, "status_venda": venda.status,
+    }
+
+
+def _resultado_revisao_offline(pendente):
+    return {
+        "uuid_offline": pendente.uuid_offline, "ok": False,
+        "erro": pendente.erro, "pendente_revisao": True,
+    }
