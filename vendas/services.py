@@ -1,3 +1,4 @@
+from collections import Counter
 from decimal import Decimal
 
 from django.db import transaction
@@ -157,7 +158,7 @@ def fechar_venda(venda):
     proporcional ao valor de cada uma. Senão, usa o campo único
     `forma_pagamento` da própria venda (fluxo mais simples/antigo).
     """
-    from catalogo.models import MovimentacaoEstoque
+    from catalogo.models import MovimentacaoEstoque, Produto
     from financeiro.models import CategoriaFinanceira, ContaReceber, MovimentoCaixa
     from financeiro.services import get_sessao_aberta
 
@@ -168,17 +169,24 @@ def fechar_venda(venda):
     if not itens:
         raise ValueError("Não é possível fechar uma venda sem itens.")
 
+    quantidades = Counter()
     for item in itens:
-        if item.produto.estoque_atual < item.quantidade:
+        if item.quantidade < 1:
+            raise ValueError("A quantidade de cada item deve ser maior que zero.")
+        quantidades[item.produto_id] += item.quantidade
+    produtos = Produto.objects.select_for_update().filter(pk__in=quantidades).order_by("pk")
+    for produto in produtos:
+        disponivel = produto.estoque_disponivel
+        if disponivel < quantidades[produto.pk]:
             raise EstoqueInsuficienteError(
-                f"Estoque insuficiente de {item.produto.sku} "
-                f"(disponível: {item.produto.estoque_atual}, pedido: {item.quantidade})"
+                f"Estoque insuficiente de {produto.sku} "
+                f"(disponível: {disponivel}, pedido: {quantidades[produto.pk]})"
             )
 
     pagamentos = list(venda.pagamentos.all())
     if pagamentos:
         soma_pagamentos = sum((p.valor for p in pagamentos), Decimal("0"))
-        if abs(soma_pagamentos - venda.total) > Decimal("0.01"):
+        if soma_pagamentos != venda.total:
             raise ValueError(
                 f"A soma dos pagamentos (R$ {soma_pagamentos}) não bate com "
                 f"o total da venda (R$ {venda.total})."

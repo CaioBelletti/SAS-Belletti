@@ -1,4 +1,4 @@
-Django==6.0.7
+Django==6.0.8
 psycopg2-binary==2.9.12
 dj-database-url==3.1.2
 python-decouple==3.8
@@ -6,13 +6,15 @@ gunicorn==26.0.0
 whitenoise==6.12.0
 python-dateutil==2.9.0.post0
 pytesseract==0.3.13
-Pillow==12.1.1
+Pillow==13.0.0
 pdfplumber==0.11.9
 python-barcode==0.16.1
 openpyxl==3.1.5
 pyotp==2.10.0
 qrcode==8.2
-requests==2.32.3
-cryptography==46.0.6
+requests==2.33.0
+cryptography==50.0.0
 reportlab==4.2.5
 pywebpush==2.0.3
+ijson==3.4.0.post0
+edge-tts==7.4.2

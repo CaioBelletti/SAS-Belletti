@@ -1,13 +1,29 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static l10n %}
 {% block title %}PDV — Belletti Cards Universe{% endblock %}
 
 {% block extra_head %}
 <style>
-    .pdv-layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+    .pdv-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(330px, 1fr); gap: 16px; align-items: start; }
     @media (max-width: 900px) { .pdv-layout { grid-template-columns: 1fr; } }
 
     .busca-wrap { position: relative; }
+    .pdv-layout > .card { min-width: 0; }
+    .pdv-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .pdv-atalhos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+    .pdv-atalhos button,.pdv-actions a { border:1px solid var(--border); border-radius:8px; padding:9px 12px; color:var(--text-primary); background:var(--bg-2); font:inherit; }
+    .pdv-atalhos button { min-height:44px; font-weight:650; cursor:pointer; }
+    .pdv-atalhos button[aria-pressed="true"] { color:var(--accent-text); border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+    .pdv-atalhos button:disabled { cursor:not-allowed; opacity:.55; }
+    .pdv-detalhes-secundarios { margin:12px 0 0; }
+    .pdv-detalhes-secundarios summary::after { content:""; width:8px; height:8px; border-right:1px solid currentColor; border-bottom:1px solid currentColor; transform:rotate(45deg); margin-right:2px; }
+    .pdv-detalhes-secundarios[open] summary::after { transform:rotate(225deg); }
+    .pdv-total { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; margin-bottom:10px; color:var(--text-muted); }
+    .pdv-total output { font-weight:750; font-size:clamp(24px,3vw,33px); color:var(--text-primary); font-variant-numeric:tabular-nums; }
+    .pdv-subtotais:empty { display:none; }
+    .pdv-resumo-linha[hidden] { display:none; }
+    .pdv-produto-nome { min-width:0; overflow-wrap:anywhere; }
+    .pdv-produto-preco { font-family:var(--font-mono); }
     .busca-wrap svg.search-icon {
         position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
         width: 16px; height: 16px; stroke: var(--text-faint); fill: none; stroke-width: 1.8;
@@ -40,6 +56,7 @@
         padding: 10px 14px; cursor: pointer; font-size: 13.5px;
         border-bottom: 1px solid var(--border-soft);
     }
+    button.resultado-item { width:100%; text-align:left; border:0; border-bottom:1px solid var(--border-soft); background:none; }
     .resultado-item:hover { background: var(--bg-1); }
     .resultado-item .nome { color: var(--text-primary); }
     .resultado-item .meta { color: var(--text-faint); font-size: 12px; }
@@ -66,7 +83,7 @@
         font-family: var(--font-mono);
     }
     .carrinho-item .desc-item { color: var(--gold); }
-    .carrinho-item .remover { color: var(--red); cursor: pointer; text-align: center; }
+    .carrinho-item .remover,.remover-linha { color: var(--red); cursor: pointer; text-align: center; background: transparent; border: 0; min-height: 36px; }
     .carrinho-vazio { color: var(--text-faint); padding: 34px 0 20px; text-align: center; font-size: 13.5px; }
     .carrinho-vazio svg { width: 30px; height: 30px; stroke: var(--text-faint); fill: none; stroke-width: 1.4; margin-bottom: 10px; }
     .carrinho-header {
@@ -123,6 +140,24 @@
     .mensagem { padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
     .mensagem.erro { background: #f26d6d22; color: #f26d6d; border: 1px solid #f26d6d55; }
     .mensagem.sucesso { background: #4ade8022; color: #4ade80; border: 1px solid #4ade8055; }
+    #modoFeira { margin-bottom:16px; }
+    #modoFeira summary { cursor:pointer; font-weight:650; color:var(--text-primary); }
+    #modoFeira p { margin:8px 0; color:var(--text-muted); font-size:13px; }
+    #modoFeira button { border:1px solid var(--border); border-radius:8px; padding:9px 12px; min-height:40px; background:var(--bg-2); color:var(--text-primary); cursor:pointer; }
+    #modoFeira button:disabled { opacity:.55; cursor:not-allowed; }
+    #modoFeira a[hidden] { display:none; }
+    #feiraVendas { margin:8px 0 0; padding-left:20px; color:var(--text-muted); font-size:13px; }
+    #indicadorOffline:not(:empty) { padding:10px 12px; color:var(--text-primary); border:1px solid var(--border); border-radius:8px; background:var(--bg-2); }
+    @media (max-width:640px) {
+        .carrinho-item { grid-template-columns:3.5rem 4.25rem minmax(0,1fr) 32px; gap:6px; }
+        .carrinho-item .item-icon,.carrinho-header { display:none !important; }
+        .pdv-produto-nome { grid-area:1 / 1 / 2 / 4; }
+        .carrinho-item .remover { grid-area:1 / 4; }
+        .carrinho-item .qtd-input { grid-area:2 / 1; }
+        .carrinho-item .desc-item-input { grid-area:2 / 2; }
+        .pdv-produto-preco { grid-row:2; grid-column:3 / 5; text-align:right; }
+        .carrinho-item input[type=number] { min-height:40px; }
+    }
 </style>
 <link rel="stylesheet" href="{% static 'css/operations.css' %}">
 {% endblock %}
@@ -133,19 +168,34 @@
 <div class="topbar">
     <div>
         <h1>PDV</h1>
-        <div class="subtitle">Busque o produto pelo nome ou SKU e monte a venda</div>
+    </div>
+    <div class="pdv-actions">
+        {% if perms.vendas.view_venda %}<a href="{% url 'vendas:historico' %}">Histórico de vendas</a>{% endif %}
     </div>
 </div>
 
-<div id="indicadorOffline" style="display:none;"></div>
-<div id="mensagemArea"></div>
+<details class="card" id="modoFeira" data-operador="{{ request.user.pk|unlocalize }}" data-pagina-feira="{% if pagina_feira %}1{% else %}0{% endif %}">
+    <summary>Modo Feira</summary>
+    <p id="situacaoFeira">Prepare o aparelho com internet antes de sair.</p>
+    <div class="pdv-actions">
+        <button type="button" id="prepararFeira">Preparar para a feira</button>
+        <button type="button" id="sincronizarFeira">Sincronizar vendas</button>
+        {% if pagina_feira %}<a href="{% url 'vendas:pdv' %}" id="pdvCompletoFeira" hidden>Voltar ao PDV completo</a>{% endif %}
+        {% if perms.vendas.view_vendaofflinependente %}<a href="{% url 'admin:vendas_vendaofflinependente_changelist' %}" id="revisarFeira" hidden>Consultar vendas em revisão</a>{% endif %}
+    </div>
+    <p id="indicadorOffline" role="status"></p>
+    <p id="feiraContagem" aria-live="polite"></p>
+    <p id="feiraAviso" role="status"></p>
+    <ul id="feiraVendas"></ul>
+</details>
+<div id="mensagemArea" role="status"></div>
 
 <div class="pdv-layout">
     <div class="card">
         <div class="card-title"><svg viewBox="0 0 24 24" stroke="currentColor"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Buscar produto</div>
         <div class="busca-wrap">
             <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="buscaProduto" placeholder="Digite o nome ou SKU..." autocomplete="off">
+            <input type="text" id="buscaProduto" placeholder="Nome, SKU ou código de barras" aria-label="Buscar produto por nome, SKU ou código de barras" autocomplete="off">
             <button type="button" id="btnAbrirCamera" title="Ler código de barras pela câmera" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--text-faint); padding:4px;">
                 <svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             </button>
@@ -175,8 +225,26 @@
     <div class="card">
         <div class="card-title"><svg viewBox="0 0 24 24" stroke="currentColor"><path d="M4 4h16v16H4z" opacity="0"/><path d="M20 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><path d="M16 3H8a1 1 0 0 0-1 1v3h10V4a1 1 0 0 0-1-1z"/></svg> Fechamento</div>
 
-        <div class="secao-titulo">Venda</div>
-        <label class="campo-label">Canal da venda</label>
+        <div class="pdv-total"><span>Total da venda</span><output id="resumoTotal" aria-live="polite">R$ 0,00</output></div>
+        <div class="pdv-atalhos" id="pagamentoIntegral" aria-label="Pagamento integral">
+            <button type="button" data-forma-integral="pix" aria-pressed="false" disabled>Pix</button>
+            <button type="button" data-forma-integral="dinheiro" aria-pressed="false" disabled>Dinheiro</button>
+            <button type="button" data-forma-integral="debito" aria-pressed="false" disabled>Débito</button>
+            <button type="button" data-forma-integral="credito_avista" aria-pressed="false" disabled>Crédito à vista</button>
+        </div>
+        <div id="listaPagamentos" style="margin-top:10px;"></div>
+        <div id="avisoPagamentos" role="status" style="font-size:12.5px; color:var(--text-muted); margin-top:6px;"></div>
+        <div class="pdv-subtotais">
+            <div class="resumo-linha pdv-resumo-linha" id="linhaSubtotal" hidden><span>Subtotal</span><span id="resumoSubtotal"></span></div>
+            <div class="resumo-linha pdv-resumo-linha" id="linhaDesconto" hidden><span>Descontos e créditos</span><span id="resumoDesconto"></span></div>
+            <div class="resumo-linha pdv-resumo-linha" id="linhaAcrescimo" hidden><span>Acréscimo</span><span id="resumoAcrescimo"></span></div>
+        </div>
+        <button type="button" class="btn-finalizar" id="btnFinalizar" disabled>Finalizar venda</button>
+
+        <details class="ajustes-recolhivel pdv-detalhes-secundarios" id="dadosVenda">
+        <summary>Cliente e canal</summary>
+        <div class="ajustes-conteudo">
+        <label class="campo-label" for="canalVenda">Canal da venda</label>
         <div class="select-wrap">
             <select id="canalVenda">
                 <option value="fisica">Loja física</option>
@@ -185,7 +253,7 @@
             <svg class="chev-select" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
 
-        <label class="campo-label">Cliente (opcional)</label>
+        <label class="campo-label" for="cliente">Cliente (opcional)</label>
         <div class="select-wrap">
             <select id="cliente">
                 <option value="">Sem cliente identificado</option>
@@ -205,8 +273,13 @@
         </div>
         {% endif %}
 
-        <div class="secao-titulo">Pagamento</div>
-        <label class="campo-label">Forma de pagamento</label>
+        </div>
+        </details>
+
+        <details class="ajustes-recolhivel pdv-detalhes-secundarios" id="pagamentosDetalhes">
+            <summary>Parcelado, vale ou dividir pagamento</summary>
+            <div class="ajustes-conteudo">
+        <label class="campo-label" for="formaPagamentoNova">Forma de pagamento</label>
         <div class="select-wrap">
             <select id="formaPagamentoNova">
                 <option value="dinheiro">Dinheiro</option>
@@ -220,7 +293,7 @@
         </div>
 
         <div id="parcelasWrap" style="display:none;">
-            <label class="campo-label">Parcelas</label>
+            <label class="campo-label" for="parcelas">Parcelas</label>
             <div class="select-wrap">
                 <select id="parcelas">
                     <option value="2">2x</option>
@@ -234,7 +307,7 @@
         </div>
 
         <div id="valeWrap" style="display:none;">
-            <label class="campo-label">Código do vale</label>
+            <label class="campo-label" for="valeCodigo">Código do vale</label>
             <div style="display:flex; gap:8px; margin-bottom:6px;">
                 <input type="text" class="desconto-input" id="valeCodigo" placeholder="Código do vale" style="text-transform:uppercase;">
                 <button type="button" id="btnValidarVale" class="btn-acao" style="padding:0 16px; border-radius:8px; border:1px solid var(--border); background:var(--bg-2); color:var(--text-primary); cursor:pointer; white-space:nowrap;">Consultar</button>
@@ -242,19 +315,19 @@
             <div id="infoVale" style="display:none; font-size:12.5px; margin-bottom:10px;"></div>
         </div>
 
-        <label class="campo-label">Valor deste pagamento (R$)</label>
+        <label class="campo-label" for="valorPagamentoNovo">Valor deste pagamento (R$)</label>
         <div style="display:flex; gap:8px;">
             <input type="number" class="desconto-input" id="valorPagamentoNovo" step="0.01" min="0.01">
             <button type="button" id="btnAddPagamento" class="btn-acao" style="padding:0 16px; border-radius:8px; border:1px solid var(--border); background:var(--bg-2); color:var(--text-primary); cursor:pointer; white-space:nowrap;">+ Adicionar</button>
         </div>
 
-        <div id="listaPagamentos" style="margin-top:10px;"></div>
-        <div id="avisoPagamentos" style="font-size:12.5px; color: var(--gold); margin-top:6px;"></div>
+            </div>
+        </details>
 
-        <details class="ajustes-recolhivel">
-            <summary>Descontos e ajustes (opcional) <svg class="chev-ajuste" viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></summary>
+        <details class="ajustes-recolhivel pdv-detalhes-secundarios" id="ajustesVenda">
+            <summary>Descontos e ajustes</summary>
             <div class="ajustes-conteudo">
-        <label class="campo-label">Cupom de desconto</label>
+        <label class="campo-label" for="cupomCodigo">Cupom de desconto</label>
         <div style="display:flex; gap:8px; margin-bottom:6px;">
             <input type="text" class="desconto-input" id="cupomCodigo" placeholder="Código do cupom" style="text-transform:uppercase;">
             <button type="button" id="btnAplicarCupom" class="btn-acao" style="padding:0 16px; border-radius:8px; border:1px solid var(--border); background:var(--bg-2); color:var(--text-primary); cursor:pointer; white-space:nowrap;">Aplicar</button>
@@ -269,33 +342,25 @@
         </div>
         {% endif %}
 
-        <label class="campo-label">Desconto geral (R$)</label>
+        <label class="campo-label" for="desconto">Desconto geral (R$)</label>
         <input type="number" class="desconto-input" id="desconto" value="0" min="0" step="0.01">
 
-        <label class="campo-label">Acréscimo (R$)</label>
+        <label class="campo-label" for="acrescimo">Acréscimo (R$)</label>
         <input type="number" class="desconto-input" id="acrescimo" value="0" min="0" step="0.01">
 
-        <label class="campo-label">Observações</label>
+        <label class="campo-label" for="observacoes">Observações</label>
         <textarea id="observacoes" class="desconto-input" rows="2" style="resize:vertical; font-family:var(--font-body);" placeholder="Ex: embrulho pra presente, retirar às 18h..."></textarea>
             </div>
         </details>
 
-        <div class="resumo-bloco">
-        <div class="resumo-linha"><span>Subtotal</span><span id="resumoSubtotal">R$ 0,00</span></div>
-        <div class="resumo-linha"><span>Desconto</span><span id="resumoDesconto">R$ 0,00</span></div>
-        <div class="resumo-linha"><span>Acréscimo</span><span id="resumoAcrescimo">R$ 0,00</span></div>
-        <div class="resumo-linha total"><span>Total</span><span id="resumoTotal">R$ 0,00</span></div>
-        </div>
-
-        <button class="btn-finalizar" id="btnFinalizar" disabled>Finalizar venda</button>
-        <button class="btn-acao" id="btnOrcamento" style="width:100%; margin-top:8px; padding:11px; border-radius:8px; border:1px solid var(--border); background:var(--bg-2); color:var(--text-primary); cursor:pointer;" disabled>Salvar como orçamento</button>
+        <button type="button" class="btn-acao" id="btnOrcamento" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--bg-2); color:var(--text-primary); cursor:pointer;" disabled>Salvar como orçamento</button>
     </div>
 </div>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+{{ clientes_pontos|json_script:"pdv-clientes" }}
 <script src="{% static 'js/offline-pdv.js' %}"></script>
 <script>
 function getCookie(name) {
@@ -307,18 +372,30 @@ const csrftoken = getCookie('csrftoken');
 
 // --- Leitor de código de barras pela câmera (ZXing) -------------------------
 let leitorCamera = null;
+let carregamentoCamera;
+
+function carregarLeitorCamera() {
+    if (window.ZXing || window.ZXingBrowser) return Promise.resolve();
+    if (!carregamentoCamera) {
+        carregamentoCamera = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+            script.onload = resolve;
+            script.onerror = () => { carregamentoCamera = null; script.remove(); reject(new Error('Leitor indisponível')); };
+            document.head.append(script);
+        });
+    }
+    return carregamentoCamera;
+}
+
 
 document.getElementById('btnAbrirCamera').addEventListener('click', async () => {
     const modal = document.getElementById('modalCamera');
     modal.style.display = 'flex';
 
-    if (typeof ZXingBrowser === 'undefined' && typeof ZXing === 'undefined') {
-        alert('Não consegui carregar o leitor de câmera (sem internet?). Use o campo de busca normal.');
-        modal.style.display = 'none';
-        return;
-    }
-
     try {
+        await carregarLeitorCamera();
+        if (modal.style.display === 'none') return;
         const BrowserMultiFormatReader = (window.ZXingBrowser || window.ZXing).BrowserMultiFormatReader;
         leitorCamera = new BrowserMultiFormatReader();
         const dispositivos = await BrowserMultiFormatReader.listVideoInputDevices();
@@ -350,16 +427,27 @@ document.getElementById('btnFecharCamera').addEventListener('click', fecharCamer
 
 let carrinho = [];
 let pagamentos = [];
-const clientesPontos = {{ clientes_pontos_json|default:"{}"|safe }};
+let formaIntegral = '';
+let enviando = false;
+let ultimoEnvio = {};
+const dinheiroBR = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const centavos = valor => Math.round((Number(valor) || 0) * 100);
+const reais = valor => dinheiroBR.format(valor / 100);
+const escapar = texto => String(texto ?? '').replace(/[&<>"']/g, letra => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[letra]);
+const clientesPontos = JSON.parse(document.getElementById('pdv-clientes').textContent);
 
 document.getElementById('cliente').addEventListener('change', (e) => {
     const info = document.getElementById('infoPontos');
     const wrap = document.getElementById('resgatarPontosWrap');
     const dados = clientesPontos[e.target.value];
+    if (document.getElementById('pontosResgatar')) document.getElementById('pontosResgatar').value = 0;
+    if (document.getElementById('creditoUsar')) document.getElementById('creditoUsar').value = 0;
 
     if (info && wrap) {
         if (dados && dados.pontos > 0) {
-            info.textContent = `Pontos disponíveis: ${dados.pontos} (equivalem a R$ ${parseFloat(dados.valor).toFixed(2)})`;
+            info.textContent = `Pontos disponíveis: ${dados.pontos} (equivalem a ${reais(centavos(dados.valor))})`;
             info.style.display = 'block';
             wrap.style.display = 'block';
             document.getElementById('pontosResgatar').max = dados.pontos;
@@ -375,7 +463,7 @@ document.getElementById('cliente').addEventListener('change', (e) => {
     if (infoCredito && creditoWrap) {
         const credito = dados ? parseFloat(dados.credito) : 0;
         if (credito > 0) {
-            infoCredito.textContent = `Crédito/cashback disponível: R$ ${credito.toFixed(2)}`;
+            infoCredito.textContent = `Crédito/cashback disponível: ${reais(centavos(credito))}`;
             infoCredito.style.display = 'block';
             creditoWrap.style.display = 'block';
             document.getElementById('creditoUsar').max = credito;
@@ -411,11 +499,19 @@ const NOMES_FORMA = {
     dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito',
     credito_avista: 'Crédito à vista', credito_parcelado: 'Crédito parcelado', vale: 'Vale',
 };
-const ICONES_FORMA = {
-    dinheiro: '💵', pix: '📱', debito: '💳', credito_avista: '💳', credito_parcelado: '💳', vale: '🎟️',
-};
+document.getElementById('pagamentoIntegral').addEventListener('click', evento => {
+    const botao = evento.target.closest('[data-forma-integral]');
+    if (!botao || botao.disabled || pagamentos.length || enviando) return;
+    formaIntegral = botao.dataset.formaIntegral === formaIntegral ? '' : botao.dataset.formaIntegral;
+    atualizarResumo();
+});
 
 let valeValidado = null;
+document.getElementById('valeCodigo').addEventListener('input', () => {
+    valeValidado = null;
+    document.getElementById('infoVale').style.display = 'none';
+    document.getElementById('valorPagamentoNovo').value = '';
+});
 
 document.getElementById('btnValidarVale').addEventListener('click', async () => {
     const codigo = document.getElementById('valeCodigo').value.trim();
@@ -427,10 +523,10 @@ document.getElementById('btnValidarVale').addEventListener('click', async () => 
         if (data.valido) {
             valeValidado = { id: data.vale_id, codigo: data.codigo, saldo: parseFloat(data.saldo) };
             infoVale.style.color = 'var(--green)';
-            infoVale.textContent = `Vale válido — saldo disponível: R$ ${valeValidado.saldo.toFixed(2)}`;
+            infoVale.textContent = `Vale válido — saldo disponível: ${reais(centavos(valeValidado.saldo))}`;
             infoVale.style.display = 'block';
-            document.getElementById('valorPagamentoNovo').value = valeValidado.saldo.toFixed(2);
-            document.getElementById('valorPagamentoNovo').max = valeValidado.saldo;
+            const restante = calcularResumo().total - somaPagamentos();
+            document.getElementById('valorPagamentoNovo').value = (Math.min(centavos(valeValidado.saldo), restante) / 100).toFixed(2);
         } else {
             valeValidado = null;
             infoVale.style.color = 'var(--red)';
@@ -448,8 +544,9 @@ document.getElementById('btnValidarVale').addEventListener('click', async () => 
 document.getElementById('btnAddPagamento').addEventListener('click', () => {
     const forma = document.getElementById('formaPagamentoNova').value;
     const valorInput = document.getElementById('valorPagamentoNovo');
-    const valor = parseFloat(valorInput.value);
-    if (!valor || valor <= 0) {
+    const restante = calcularResumo().total - somaPagamentos();
+    const valor = valorInput.value ? centavos(valorInput.value) / 100 : restante / 100;
+    if (!Number.isFinite(valor) || valor <= 0 || centavos(valor) > restante) {
         valorInput.focus();
         return;
     }
@@ -462,12 +559,13 @@ document.getElementById('btnAddPagamento').addEventListener('click', () => {
         }
         if (valor > valeValidado.saldo) {
             document.getElementById('infoVale').style.color = 'var(--red)';
-            document.getElementById('infoVale').textContent = `O vale só tem R$ ${valeValidado.saldo.toFixed(2)} de saldo.`;
+            document.getElementById('infoVale').textContent = `O vale só tem ${reais(centavos(valeValidado.saldo))} de saldo.`;
             document.getElementById('infoVale').style.display = 'block';
             return;
         }
     }
     const parcelas = forma === 'credito_parcelado' ? parseInt(document.getElementById('parcelas').value) : 1;
+    formaIntegral = '';
     pagamentos.push({
         forma_pagamento: forma, valor, parcelas,
         vale_id: forma === 'vale' ? valeValidado.id : null,
@@ -489,10 +587,10 @@ function renderPagamentos() {
     } else {
         el.innerHTML = pagamentos.map((p, idx) => `
             <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:13px; border-bottom:1px solid var(--border-soft);">
-                <span>${ICONES_FORMA[p.forma_pagamento]} ${NOMES_FORMA[p.forma_pagamento]}${p.parcelas > 1 ? ' (' + p.parcelas + 'x)' : ''}${p.vale_codigo ? ' — ' + p.vale_codigo : ''}</span>
+                <span>${NOMES_FORMA[p.forma_pagamento]}${p.parcelas > 1 ? ' (' + p.parcelas + 'x)' : ''}${p.vale_codigo ? ' · ' + escapar(p.vale_codigo) : ''}</span>
                 <span style="display:flex; align-items:center; gap:10px;">
-                    <span style="font-family:var(--font-mono);">R$ ${p.valor.toFixed(2)}</span>
-                    <span class="remover-linha" data-idx="${idx}" style="color:var(--red); cursor:pointer;" onclick="removerPagamento(${idx})">✕</span>
+                    <span style="font-family:var(--font-mono);">${reais(centavos(p.valor))}</span>
+                    <button type="button" class="remover-linha" aria-label="Remover pagamento" onclick="removerPagamento(${idx})">✕</button>
                 </span>
             </div>
         `).join('');
@@ -506,21 +604,28 @@ function removerPagamento(idx) {
 }
 
 let cupomAplicado = null;
+document.getElementById('cupomCodigo').addEventListener('input', () => {
+    if (cupomAplicado) {
+        cupomAplicado = null;
+        document.getElementById('infoCupom').style.display = 'none';
+        atualizarResumo();
+    }
+});
 
 document.getElementById('btnAplicarCupom').addEventListener('click', async () => {
     const codigo = document.getElementById('cupomCodigo').value.trim();
     const infoCupom = document.getElementById('infoCupom');
     if (!codigo) return;
 
-    const subtotalAtual = carrinho.reduce((acc, i) => acc + (i.preco_unitario * i.quantidade - (i.desconto || 0)), 0);
+    const subtotalAtual = calcularResumo().subtotal / 100;
 
     try {
         const resp = await fetch(`/pdv/api/validar-cupom/?codigo=${encodeURIComponent(codigo)}&subtotal=${subtotalAtual}`);
         const data = await resp.json();
         if (data.valido) {
-            cupomAplicado = { id: data.cupom_id, codigo: data.codigo, desconto: parseFloat(data.desconto_calculado) };
+            cupomAplicado = { id: data.cupom_id, codigo: data.codigo, tipo: data.tipo, valor: data.valor };
             infoCupom.style.color = 'var(--green)';
-            infoCupom.textContent = `Cupom ${cupomAplicado.codigo} aplicado — desconto de R$ ${cupomAplicado.desconto.toFixed(2)}`;
+            infoCupom.textContent = 'Cupom ' + cupomAplicado.codigo + ' aplicado.';
             infoCupom.style.display = 'block';
         } else {
             cupomAplicado = null;
@@ -541,96 +646,98 @@ document.getElementById('btnAplicarCupom').addEventListener('click', async () =>
 const buscaInput = document.getElementById('buscaProduto');
 const resultadosEl = document.getElementById('resultados');
 let buscaTimeout = null;
+let versaoBusca = 0;
+let produtosEncontrados = [];
 
 buscaInput.addEventListener('input', () => {
     clearTimeout(buscaTimeout);
+    const versao = ++versaoBusca;
     const termo = buscaInput.value.trim();
-    if (termo.length < 1) { resultadosEl.style.display = 'none'; return; }
-    buscaTimeout = setTimeout(() => buscarProdutos(termo), 200);
+    resultadosEl.style.display = 'none';
+    if (termo) buscaTimeout = setTimeout(() => buscarProdutos(termo, versao), 180);
 });
 
-// Leitor de código de barras USB funciona como um teclado: ele digita o
-// código inteiro rapidamente e manda "Enter" sozinho no final. Interceptamos
-// esse Enter pra já adicionar o produto direto no carrinho, sem precisar
-// clicar em nada.
-buscaInput.addEventListener('keydown', async (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
+buscaInput.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape') {
+        resultadosEl.style.display = 'none';
+        ++versaoBusca;
+    }
+    if (evento.key !== 'Enter') return;
+    evento.preventDefault();
     clearTimeout(buscaTimeout);
     const termo = buscaInput.value.trim();
-    if (termo.length < 1) return;
-
-    try {
-        const resp = await fetch(`/pdv/api/produtos/?q=${encodeURIComponent(termo)}`);
-        if (!resp.ok) throw new Error('status ' + resp.status);
-        const data = await resp.json();
-
-        if (data.produtos.length === 1) {
-            adicionarAoCarrinho(data.produtos[0]);
-            buscaInput.value = '';
-            resultadosEl.style.display = 'none';
-        } else {
-            // Mais de um resultado (ou nenhum) — mostra a lista pro usuário escolher.
-            renderResultados(data.produtos);
-        }
-    } catch (err) {
-        console.error('Erro ao buscar produtos:', err);
-        mostrarMensagem('Erro ao buscar o produto. Veja o console (F12) pra mais detalhes.', 'erro');
-    }
+    if (termo) buscarProdutos(termo, ++versaoBusca, true);
 });
 
-async function buscarProdutos(termo) {
+async function buscarProdutos(termo, versao, escolherUnico = false) {
+    let produtos;
     try {
-        const resp = await fetch(`/pdv/api/produtos/?q=${encodeURIComponent(termo)}`);
-        if (!resp.ok) throw new Error('status ' + resp.status);
-        const data = await resp.json();
-        renderResultados(data.produtos);
+        const resp = await fetch('/pdv/api/produtos/?q=' + encodeURIComponent(termo), { cache: 'no-store' });
+        if (!resp.ok) throw new Error('Busca indisponível');
+        produtos = (await resp.json()).produtos;
     } catch (err) {
-        // Sem conexão — busca no catálogo salvo localmente (IndexedDB)
         try {
-            const produtosOffline = await buscarProdutosOffline(termo);
-            renderResultados(produtosOffline.map(p => ({ ...p, estoque_disponivel: p.estoque_atual })));
-        } catch (e2) {
-            resultadosEl.innerHTML = '<div class="resultado-item"><span class="meta">Sem conexão e sem catálogo salvo localmente ainda. Conecte à internet uma vez pra baixar o catálogo offline.</span></div>';
-            resultadosEl.style.display = 'block';
+            produtos = await buscarProdutosOffline(termo);
+        } catch (errOffline) {
+            if (versao === versaoBusca) mostrarMensagem('Catálogo indisponível. Confira a conexão e tente de novo.', 'erro');
+            return;
         }
+    }
+    if (versao !== versaoBusca) return;
+    if (escolherUnico && produtos.length === 1) {
+        escolherProduto(produtos[0]);
+    } else {
+        renderResultados(produtos);
     }
 }
 
+function escolherProduto(produto) {
+    if (adicionarAoCarrinho(produto)) {
+        buscaInput.value = '';
+        resultadosEl.style.display = 'none';
+    }
+    buscaInput.focus();
+}
+
 function renderResultados(produtos) {
+    produtosEncontrados = produtos;
     if (produtos.length === 0) {
         resultadosEl.innerHTML = '<div class="resultado-item" style="cursor:default;"><span class="meta">Nenhum produto encontrado com esse nome/SKU/código de barras.</span></div>';
     } else {
-        resultadosEl.innerHTML = produtos.map(p => `
-            <div class="resultado-item" data-produto='${JSON.stringify(p)}'>
+        resultadosEl.innerHTML = produtos.map((p, indice) => `
+            <button type="button" class="resultado-item" data-resultado="${indice}">
                 <div>
-                    <div class="nome">${p.nome}</div>
-                    <div class="meta">${p.sku} · estoque: ${p.estoque_atual}${p.estoque_disponivel !== p.estoque_atual ? ' (disponível: ' + p.estoque_disponivel + ')' : ''}${p.grading ? ' · <span style="color:#c4b5fd;">' + p.grading + '</span>' : ''}${p.variante ? ' · <span style="color:#e8b34d;">' + p.variante + '</span>' : ''}</div>
+                    <div class="nome">${escapar(p.nome)}</div>
+                    <div class="meta">${escapar(p.sku)} · estoque: ${p.estoque_atual}${p.estoque_disponivel !== p.estoque_atual ? ' (disponível: ' + p.estoque_disponivel + ')' : ''}${p.grading ? ' · <span style="color:#c4b5fd;">' + escapar(p.grading) + '</span>' : ''}${p.variante ? ' · <span style="color:#e8b34d;">' + escapar(p.variante) + '</span>' : ''}</div>
                 </div>
-                <div class="preco">R$ ${parseFloat(p.preco_venda).toFixed(2)}</div>
-            </div>
+                <div class="preco">${reais(centavos(p.preco_venda))}</div>
+            </button>
         `).join('');
     }
     resultadosEl.style.display = 'block';
 }
 
-resultadosEl.addEventListener('click', (e) => {
-    const item = e.target.closest('.resultado-item[data-produto]');
-    if (!item) return;
-    const produto = JSON.parse(item.dataset.produto);
-    adicionarAoCarrinho(produto);
-    buscaInput.value = '';
-    resultadosEl.style.display = 'none';
-    buscaInput.focus();
+resultadosEl.addEventListener('click', evento => {
+    const resultado = evento.target.closest('[data-resultado]');
+    if (resultado) escolherProduto(produtosEncontrados[Number(resultado.dataset.resultado)]);
 });
 
 document.addEventListener('click', (e) => {
-    if (!e.target.closest('.busca-wrap')) resultadosEl.style.display = 'none';
+    if (!e.target.closest('.busca-wrap')) {
+        ++versaoBusca;
+        resultadosEl.style.display = 'none';
+    }
 });
 
 function adicionarAoCarrinho(produto) {
     const existente = carrinho.find(i => i.produto_id === produto.id);
+    const disponivel = produto.estoque_disponivel ?? produto.estoque_atual;
+    if (disponivel <= (existente?.quantidade || 0)) {
+        mostrarMensagem('Estoque disponível insuficiente para ' + produto.nome + '.', 'erro');
+        return false;
+    }
     if (existente) {
+        existente.disponivel = disponivel;
         existente.quantidade += 1;
     } else {
         carrinho.push({
@@ -638,40 +745,47 @@ function adicionarAoCarrinho(produto) {
             nome: produto.nome,
             sku: produto.sku,
             preco_unitario: parseFloat(produto.preco_venda),
+            disponivel,
             quantidade: 1,
             desconto: 0,
         });
     }
     renderCarrinho();
+    return true;
 }
 
 function renderCarrinho() {
     const carrinhoEl = document.getElementById('carrinho');
     document.getElementById('carrinhoHeader').style.display = carrinho.length ? 'grid' : 'none';
     if (carrinho.length === 0) {
+        if (pagamentos.length) {
+            pagamentos = [];
+            renderPagamentos();
+        }
         carrinhoEl.innerHTML = '<div class="carrinho-vazio"><svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg><div>Nenhum item adicionado ainda.</div></div>';
     } else {
         carrinhoEl.innerHTML = carrinho.map((item, idx) => `
             <div class="carrinho-item">
                 <div class="item-icon"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 8.3L12 13l8.7-4.7"/><path d="M12 22V13"/></svg></div>
-                <div>${item.nome}<br><span class="meta" style="color:var(--text-faint); font-size:11.5px;">${item.sku}</span></div>
-                <input type="number" min="1" value="${item.quantidade}" data-idx="${idx}" class="qtd-input">
-                <input type="number" min="0" step="0.01" value="${item.desconto || 0}" data-idx="${idx}" class="desc-item-input desc-item" title="Desconto neste item (R$)">
-                <div style="font-family: var(--font-mono);">R$ ${Math.max(item.preco_unitario * item.quantidade - (item.desconto || 0), 0).toFixed(2)}</div>
-                <div class="remover" data-idx="${idx}">✕</div>
+                <div class="pdv-produto-nome">${escapar(item.nome)}<br><span class="meta" style="color:var(--text-muted); font-size:11.5px;">${escapar(item.sku)} · ${reais(centavos(item.preco_unitario))} / un.</span></div>
+                <input type="number" min="1" max="${item.disponivel}" value="${item.quantidade}" data-idx="${idx}" class="qtd-input" aria-label="Quantidade">
+                <input type="number" min="0" step="0.01" value="${item.desconto || 0}" data-idx="${idx}" class="desc-item-input desc-item" aria-label="Desconto neste item (R$)">
+                <div class="pdv-produto-preco">${reais(subtotalItem(item))}</div>
+                <button type="button" class="remover" data-idx="${idx}" aria-label="Remover produto">✕</button>
             </div>
         `).join('');
     }
     atualizarResumo();
-    document.getElementById('btnFinalizar').disabled = carrinho.length === 0;
     document.getElementById('btnOrcamento').disabled = carrinho.length === 0;
 }
 
 document.getElementById('carrinho').addEventListener('change', (e) => {
     if (e.target.classList.contains('qtd-input')) {
         const idx = parseInt(e.target.dataset.idx);
-        const val = parseInt(e.target.value) || 1;
-        carrinho[idx].quantidade = val;
+        const val = parseInt(e.target.value, 10) || 1;
+        const item = carrinho[idx];
+        if (val > item.disponivel) mostrarMensagem('Disponível em estoque: ' + item.disponivel + ' unidade(s).', 'erro');
+        item.quantidade = Math.min(Math.max(val, 1), item.disponivel);
         renderCarrinho();
     }
     if (e.target.classList.contains('desc-item-input')) {
@@ -695,59 +809,78 @@ document.getElementById('acrescimo').addEventListener('input', atualizarResumo);
 const pontosResgatarInput = document.getElementById('pontosResgatar');
 if (pontosResgatarInput) pontosResgatarInput.addEventListener('input', atualizarResumo);
 
-function atualizarResumo() {
-    const subtotal = carrinho.reduce((acc, i) => acc + Math.max(i.preco_unitario * i.quantidade - (i.desconto || 0), 0), 0);
-    const desconto = parseFloat(document.getElementById('desconto').value) || 0;
-    const acrescimo = parseFloat(document.getElementById('acrescimo').value) || 0;
+function subtotalItem(item) {
+    return Math.max(centavos(item.preco_unitario) * item.quantidade - centavos(item.desconto), 0);
+}
 
-    const pontosResgatarEl = document.getElementById('pontosResgatar');
-    const valorResgatePonto = {{ valor_resgate_ponto|default:"0"|stringformat:"0.2f" }};
-    const pontosResgatar = pontosResgatarEl ? (parseInt(pontosResgatarEl.value) || 0) : 0;
-    const descontoPontos = pontosResgatar * valorResgatePonto;
-
-    const creditoUsarEl = document.getElementById('creditoUsar');
-    const creditoUsar = creditoUsarEl ? (parseFloat(creditoUsarEl.value) || 0) : 0;
-
-    const descontoCupom = cupomAplicado ? cupomAplicado.desconto : 0;
-
-    const descontoTotal = desconto + descontoPontos + creditoUsar + descontoCupom;
-    const total = Math.max(subtotal - descontoTotal + acrescimo, 0);
-
-    document.getElementById('resumoSubtotal').textContent = `R$ ${subtotal.toFixed(2)}`;
-    document.getElementById('resumoDesconto').textContent = `R$ ${descontoTotal.toFixed(2)}`;
-    document.getElementById('resumoAcrescimo').textContent = `R$ ${acrescimo.toFixed(2)}`;
-    document.getElementById('resumoTotal').textContent = `R$ ${total.toFixed(2)}`;
-
-    const somaPagamentos = pagamentos.reduce((acc, p) => acc + p.valor, 0);
-    const diferenca = Math.round((total - somaPagamentos) * 100) / 100;
-    const aviso = document.getElementById('avisoPagamentos');
-    const btn = document.getElementById('btnFinalizar');
-
-    if (carrinho.length === 0) {
-        aviso.textContent = '';
-        btn.disabled = true;
-    } else if (diferenca > 0.005) {
-        aviso.textContent = `Falta alocar R$ ${diferenca.toFixed(2)} em pagamento.`;
-        btn.disabled = true;
-    } else if (diferenca < -0.005) {
-        aviso.textContent = `Pagamentos somam R$ ${Math.abs(diferenca).toFixed(2)} a mais que o total.`;
-        btn.disabled = true;
-    } else if (pagamentos.length === 0) {
-        aviso.textContent = '';
-        btn.disabled = true;
-    } else {
-        aviso.textContent = '';
-        btn.disabled = false;
+function calcularResumo() {
+    const subtotal = carrinho.reduce((acc, item) => acc + subtotalItem(item), 0);
+    const acrescimo = centavos(document.getElementById('acrescimo').value);
+    const pontos = Number(pontosResgatarInput?.value || 0);
+    const valorResgatePonto = centavos('{{ valor_resgate_ponto|default:"0"|stringformat:"0.2f" }}');
+    let descontoCupom = 0;
+    if (cupomAplicado) {
+        if (cupomAplicado.tipo === 'percentual') {
+            const numerador = subtotal * centavos(cupomAplicado.valor);
+            const inteiro = Math.floor(numerador / 10000);
+            const resto = numerador % 10000;
+            descontoCupom = inteiro + Number(resto > 5000 || (resto === 5000 && inteiro % 2 === 1));
+        } else {
+            descontoCupom = centavos(cupomAplicado.valor);
+        }
     }
+    const desconto = centavos(document.getElementById('desconto').value)
+        + pontos * valorResgatePonto + centavos(creditoUsarInput?.value) + Math.min(subtotal, descontoCupom);
+    return { subtotal, desconto, acrescimo, total: Math.max(subtotal - desconto + acrescimo, 0) };
+}
+
+function somaPagamentos() {
+    return pagamentos.reduce((soma, pagamento) => soma + centavos(pagamento.valor), 0);
+}
+
+function atualizarResumo() {
+    const resumo = calcularResumo();
+    document.getElementById('resumoTotal').textContent = reais(resumo.total);
+    for (const campo of ['Subtotal', 'Desconto', 'Acrescimo']) {
+        const valor = resumo[campo.toLowerCase()];
+        document.getElementById('resumo' + campo).textContent = reais(valor);
+        document.getElementById('linha' + campo).hidden = campo === 'Subtotal' ? !resumo.desconto && !resumo.acrescimo : !valor;
+    }
+
+    if (!carrinho.length || !resumo.total) formaIntegral = '';
+    const diferenca = resumo.total - (formaIntegral ? resumo.total : somaPagamentos());
+    const aviso = document.getElementById('avisoPagamentos');
+    for (const botao of document.querySelectorAll('[data-forma-integral]')) {
+        botao.disabled = enviando || !carrinho.length || !resumo.total || pagamentos.length > 0;
+        botao.setAttribute('aria-pressed', String(botao.dataset.formaIntegral === formaIntegral));
+    }
+    document.getElementById('valorPagamentoNovo').placeholder = diferenca > 0 ? 'Saldo ' + reais(diferenca) : '';
+    document.getElementById('btnOrcamento').disabled = enviando || !carrinho.length;
+    document.getElementById('btnFinalizar').disabled = enviando || !carrinho.length
+        || diferenca !== 0 || (!formaIntegral && !pagamentos.length);
+
+    if (!carrinho.length) aviso.textContent = '';
+    else if (formaIntegral) aviso.textContent = NOMES_FORMA[formaIntegral] + ' · Pagamento integral';
+    else if (diferenca < 0) aviso.textContent = 'Pagamentos excedem o total em ' + reais(-diferenca) + '.';
+    else if (pagamentos.length && diferenca > 0) aviso.textContent = 'Falta ' + reais(diferenca) + ' em pagamento.';
+    else if (!pagamentos.length) aviso.textContent = 'Escolha a forma de pagamento.';
+    else aviso.textContent = '';
 }
 
 function mostrarMensagem(texto, tipo) {
-    document.getElementById('mensagemArea').innerHTML = `<div class="mensagem ${tipo}">${texto}</div>`;
+    const elemento = document.createElement('div');
+    elemento.className = 'mensagem ' + tipo;
+    elemento.textContent = texto;
+    document.getElementById('mensagemArea').replaceChildren(elemento);
 }
 
 document.getElementById('btnFinalizar').addEventListener('click', async () => {
     const btn = document.getElementById('btnFinalizar');
-    btn.disabled = true;
+    if (enviando || btn.disabled) return;
+    enviando = true;
+    const painel = document.querySelector('.pdv-layout');
+    painel.inert = true;
+    atualizarResumo();
     btn.textContent = 'Processando...';
 
     const payload = {
@@ -757,7 +890,9 @@ document.getElementById('btnFinalizar').addEventListener('click', async () => {
             preco_unitario: i.preco_unitario,
             desconto: i.desconto || 0,
         })),
-        pagamentos: pagamentos.map(p => ({
+        pagamentos: (formaIntegral
+            ? [{ forma_pagamento: formaIntegral, valor: calcularResumo().total / 100, parcelas: 1 }]
+            : pagamentos).map(p => ({
             forma_pagamento: p.forma_pagamento, valor: p.valor, parcelas: p.parcelas, vale_id: p.vale_id,
         })),
         desconto: document.getElementById('desconto').value || 0,
@@ -769,35 +904,59 @@ document.getElementById('btnFinalizar').addEventListener('click', async () => {
         credito_usar: document.getElementById('creditoUsar') ? (document.getElementById('creditoUsar').value || 0) : 0,
         cupom_id: cupomAplicado ? cupomAplicado.id : null,
     };
+    const assinatura = JSON.stringify(payload);
+    if (ultimoEnvio.assinatura !== assinatura) {
+        ultimoEnvio = { assinatura, uuid: crypto.randomUUID() };
+    }
+    payload.uuid_offline = ultimoEnvio.uuid;
+
+    async function guardarOffline(verificarEnvio) {
+        try {
+            const registro = await enfileirarVendaOffline(payload, verificarEnvio);
+            mostrarMensagem(registro.somenteConfirmar
+                ? 'Envio pendente de conferência. O sistema verificará o registro ao reconectar.'
+                : 'Venda salva no aparelho e aguardando sincronização.', 'atencao');
+            resetarFormulario();
+            await atualizarIndicadorOffline();
+        } catch (erro) {
+            mostrarMensagem(erro.message || 'Falha ao guardar a venda no aparelho. Confira a fila antes de repetir.', 'erro');
+        }
+    }
 
     try {
+        if (!navigator.onLine) {
+            await guardarOffline(false);
+            return;
+        }
         const resp = await fetch('/pdv/api/finalizar/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
             body: JSON.stringify(payload),
         });
+        if ([502, 503, 504].includes(resp.status)) throw new Error('Resposta da venda indisponível');
+        if (!resp.headers.get('Content-Type')?.includes('application/json')) {
+            mostrarMensagem('Não consegui verificar a resposta do servidor. Confira o histórico antes de repetir a venda.', 'erro');
+            return;
+        }
         const data = await resp.json();
+        if (data.ok) {
+            await registrarNoAparelho(payload, { offline: false, vendaId: data.venda_id }).catch(() => {});
+        }
         if (data.ok && data.pendente_aprovacao) {
             mostrarMensagem(data.mensagem || 'Venda enviada pra aprovação — aguarde a liberação do gerente.', 'atencao');
             resetarFormulario();
         } else if (data.ok) {
-            mostrarMensagem(`Venda #${data.venda_id} finalizada — total R$ ${parseFloat(data.total).toFixed(2)}`, 'sucesso');
+            mostrarMensagem(`Venda #${data.venda_id} finalizada · total ${reais(centavos(data.total))}`, 'sucesso');
             resetarFormulario();
         } else {
             mostrarMensagem(data.erro || 'Erro ao finalizar a venda.', 'erro');
         }
     } catch (err) {
-        // Sem conexão de verdade (não é erro de validação, é falha de rede)
-        // — guarda a venda no navegador e sincroniza sozinho quando voltar.
-        try {
-            const uuid = await enfileirarVendaOffline(payload);
-            mostrarMensagem('Sem conexão — venda salva no aparelho e será sincronizada automaticamente assim que a internet voltar.', 'sucesso');
-            resetarFormulario();
-            if (typeof atualizarIndicadorOffline === 'function') atualizarIndicadorOffline();
-        } catch (e2) {
-            mostrarMensagem('Sem conexão e não consegui salvar a venda localmente. Anote os itens manualmente.', 'erro');
-        }
+        await guardarOffline(true);
     } finally {
+        enviando = false;
+        painel.inert = false;
+        if (!carrinho.length) buscaInput.focus();
         btn.textContent = 'Finalizar venda';
         atualizarResumo();
     }
@@ -805,7 +964,11 @@ document.getElementById('btnFinalizar').addEventListener('click', async () => {
 
 document.getElementById('btnOrcamento').addEventListener('click', async () => {
     const btn = document.getElementById('btnOrcamento');
-    btn.disabled = true;
+    if (enviando || btn.disabled) return;
+    enviando = true;
+    const painel = document.querySelector('.pdv-layout');
+    painel.inert = true;
+    atualizarResumo();
     btn.textContent = 'Salvando...';
 
     const payload = {
@@ -813,10 +976,16 @@ document.getElementById('btnOrcamento').addEventListener('click', async () => {
             produto_id: i.produto_id,
             quantidade: i.quantidade,
             preco_unitario: i.preco_unitario,
+            desconto: i.desconto || 0,
         })),
         desconto: document.getElementById('desconto').value || 0,
+        acrescimo: document.getElementById('acrescimo').value || 0,
+        canal: document.getElementById('canalVenda').value,
         observacoes: document.getElementById('observacoes').value || '',
         cliente_id: document.getElementById('cliente').value || null,
+        pontos_resgatar: pontosResgatarInput?.value || 0,
+        credito_usar: creditoUsarInput?.value || 0,
+        cupom_id: cupomAplicado?.id || null,
     };
 
     try {
@@ -827,7 +996,7 @@ document.getElementById('btnOrcamento').addEventListener('click', async () => {
         });
         const data = await resp.json();
         if (data.ok) {
-            mostrarMensagem(`Orçamento #${data.venda_id} salvo — total R$ ${parseFloat(data.total).toFixed(2)} (não afeta estoque nem financeiro ainda).`, 'sucesso');
+            mostrarMensagem(`Orçamento #${data.venda_id} salvo · total ${reais(centavos(data.total))}.`, 'sucesso');
             resetarFormulario();
         } else {
             mostrarMensagem(data.erro || 'Erro ao salvar o orçamento.', 'erro');
@@ -836,14 +1005,29 @@ document.getElementById('btnOrcamento').addEventListener('click', async () => {
         mostrarMensagem('Erro de conexão ao salvar o orçamento.', 'erro');
     } finally {
         btn.textContent = 'Salvar como orçamento';
-        btn.disabled = carrinho.length === 0;
+        enviando = false;
+        painel.inert = false;
+        if (!carrinho.length) buscaInput.focus();
+        atualizarResumo();
     }
 });
 
 function resetarFormulario() {
     carrinho = [];
     pagamentos = [];
+    formaIntegral = '';
+    ultimoEnvio = {};
     cupomAplicado = null;
+    valeValidado = null;
+    for (const campo of ['buscaProduto', 'cliente', 'valorPagamentoNovo', 'valeCodigo']) {
+        document.getElementById(campo).value = '';
+    }
+    document.getElementById('canalVenda').value = 'fisica';
+    document.getElementById('formaPagamentoNova').value = 'dinheiro';
+    document.getElementById('formaPagamentoNova').dispatchEvent(new Event('change'));
+    document.getElementById('cliente').dispatchEvent(new Event('change'));
+    document.getElementById('infoVale').style.display = 'none';
+    for (const id of ['dadosVenda', 'pagamentosDetalhes', 'ajustesVenda']) document.getElementById(id).open = false;
     document.getElementById('desconto').value = 0;
     document.getElementById('acrescimo').value = 0;
     document.getElementById('observacoes').value = '';
@@ -853,6 +1037,8 @@ function resetarFormulario() {
     if (document.getElementById('creditoUsar')) document.getElementById('creditoUsar').value = 0;
     renderPagamentos();
     renderCarrinho();
+    resultadosEl.style.display = 'none';
+    buscaInput.focus();
 }
 </script>
 {% endblock %}

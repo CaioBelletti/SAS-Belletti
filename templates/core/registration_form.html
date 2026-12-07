@@ -1,1 +1,39 @@
-{% extends "base.html" %}{% load static %}{% block title %}{{ singular }}{% endblock %}{% block extra_head %}<link rel="stylesheet" href="{% static 'css/supplies.css' %}">{% endblock %}{% block content %}<div class="supply-workspace"><div class="topbar"><div><h1>{% if editing %}Editar{% else %}Cadastrar{% endif %} {{ singular }}</h1></div></div><div class="card" style="max-width:800px"><form enctype="multipart/form-data" method="post" class="form-inline" style="display:grid;gap:16px">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}<div>{{ field.label_tag }}{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% endfor %}<button type="submit">Salvar cadastro</button><a href="{% url 'registration_list' kind %}">Cancelar</a></form></div></div>{% endblock %}
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ singular }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/supplies.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="supply-workspace">
+    <div class="topbar">
+        <div><h1>{% if editing %}Editar{% else %}Cadastrar{% endif %} {{ singular }}</h1></div>
+    </div>
+    <div class="card" style="max-width:800px">
+        <form enctype="multipart/form-data" method="post" class="form-inline" style="display:grid;gap:16px">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            {% for field in form %}
+                <div>
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {% if kind == 'produtos' and field.name == 'preco_venda' %}
+                        <p id="preco-sugerido-bloco" class="preco-sugerido-bloco" hidden>
+                            Preço sugerido <output id="preco-sugerido" for="id_preco_custo id_custo_frete id_custo_impostos id_margem_desejada" aria-live="polite"></output>
+                            <button id="aplicar-preco-sugerido" type="button" hidden>Usar preço sugerido</button>
+                        </p>
+                    {% endif %}
+                    {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                    {{ field.errors }}
+                </div>
+            {% endfor %}
+            <button type="submit">Salvar cadastro</button>
+            <a href="{% url 'registration_list' kind %}">Cancelar</a>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}{{ form.media }}{% endblock %}

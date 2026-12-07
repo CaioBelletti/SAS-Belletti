@@ -23,3 +23,12 @@ class RegistroBackup(models.Model):
 
     def __str__(self):
         return f"Backup em {self.criado_em:%d/%m/%Y %H:%M} ({self.get_origem_display()})"
+
+
+class ImagemPersistente(models.Model):
+    caminho = models.CharField(max_length=255, primary_key=True)
+    conteudo = models.BinaryField(editable=False)
+    tipo = models.CharField(max_length=100)
+    sha256 = models.CharField(max_length=64, editable=False)
+    tamanho = models.PositiveIntegerField()
+    gravada_em = models.DateTimeField(auto_now_add=True)

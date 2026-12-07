@@ -1,7 +1,11 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.test import TestCase
 from django.urls import reverse
+
+from catalogo.models import Categoria, Produto
 
 class WorkspaceTests(TestCase):
     def test_authenticated_dashboard_shell(self):
@@ -93,6 +97,45 @@ class WorkspaceTests(TestCase):
         response = self.client.post(reverse("registration_new",args=["clientes"]),{"nome":"Cliente CI"},secure=True)
         self.assertEqual(response.status_code,302)
         self.assertTrue(Cliente.objects.filter(nome="Cliente CI").exists())
+
+    def test_product_registration_suggests_price_from_localized_costs(self):
+        admin = get_user_model().objects.create_superuser(username="pricing_admin")
+        self.client.force_login(admin)
+        url = reverse("registration_new", args=["produtos"])
+        categoria = Categoria.objects.create(nome="Itens do teste de preço")
+        dados = {
+            "categoria": categoria.pk,
+            "nome": "Produto com sugestão",
+            "sku": "PRICE-SUGESTAO",
+            "preco_custo": "96,61",
+            "margem_desejada": "30",
+            "custo_frete": "0",
+            "custo_impostos": "0",
+            "preco_venda": "",
+            "estoque_minimo": "1",
+            "estado_conservacao": "na",
+        }
+        pagina = self.client.get(url, secure=True)
+        self.assertContains(pagina, staticfiles_storage.url("js/margem_calculo.js"))
+        self.assertContains(pagina, 'id="preco-sugerido"')
+        criado = self.client.post(url, dados, secure=True)
+        self.assertEqual(criado.status_code, 302, criado.context["form"].errors if criado.context else None)
+        produto = Produto.objects.get(sku=dados["sku"])
+        self.assertEqual(produto.preco_venda, Decimal("125.59"))
+        self.assertEqual(produto.preco_venda, produto.preco_sugerido)
+
+        url_editar = reverse("registration_edit", args=["produtos", produto.pk])
+        dados.update(preco_venda="119,90", custo_frete="10", custo_impostos="2,39")
+        self.assertEqual(self.client.post(url_editar, dados, secure=True).status_code, 302)
+        produto.refresh_from_db()
+        self.assertEqual(produto.preco_sugerido, Decimal("141.70"))
+        self.assertEqual(produto.preco_venda, Decimal("119.90"))
+
+        dados.update(preco_venda="", margem_desejada="")
+        sem_preco = self.client.post(url_editar, dados, secure=True)
+        self.assertContains(sem_preco, "Informe o preço de venda")
+        produto.refresh_from_db()
+        self.assertEqual(produto.preco_venda, Decimal("119.90"))
 
     def test_sales_history_permission(self):
         user = get_user_model().objects.create_user(username="sales_history",is_staff=True)

@@ -1,0 +1,7 @@
+{% if panel.paginator.num_pages > 1 %}
+<nav class="hunter-pagination" aria-label="Paginação">
+  {% if panel.has_previous %}<a href="{% querystring page=panel.previous_page_number %}">Anterior</a>{% endif %}
+  <span>Página {{ panel.number }} de {{ panel.paginator.num_pages }}</span>
+  {% if panel.has_next %}<a href="{% querystring page=panel.next_page_number %}">Próxima</a>{% endif %}
+</nav>
+{% endif %}

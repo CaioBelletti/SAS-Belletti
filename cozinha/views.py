@@ -1,6 +1,7 @@
 import hashlib
 import json
 import uuid
+from collections import Counter
 from decimal import Decimal
 
 from django.contrib import messages
@@ -41,7 +42,10 @@ def _contexto_cardapio(mesa=None):
     comanda = None
     pedidos_mesa = PedidoCozinha.objects.none()
     participantes = ParticipanteMesa.objects.none()
-    promocoes = [p for p in PromocaoCardapio.objects.prefetch_related("itens__prato").filter(ativa=True, destaque=True) if p.disponivel_agora]
+    promocoes = [
+        promocao for promocao in PromocaoCardapio.objects.prefetch_related("itens__prato").filter(ativa=True, destaque=True)
+        if promocao.disponivel_agora and promocao.itens_disponiveis()
+    ]
     return {
         "categorias": categorias,
         "pratos_sem_categoria": pratos_sem_categoria,
@@ -196,7 +200,7 @@ def _fazer_pedido(request):
     pedido = PedidoCozinha.objects.create(
         participante=participante,
         nome_para_chamar=nome,
-        mesa_ou_local=(dados.get("mesa_ou_local") or "").strip() or (str(mesa) if mesa else ""),
+        mesa_ou_local=str(mesa) if mesa else (dados.get("mesa_ou_local") or "").strip(),
         observacoes=(dados.get("observacoes") or "").strip(),
         mesa=mesa, comanda=comanda,
         ip=ip, dispositivo=request.META.get("HTTP_USER_AGENT", "")[:255],
@@ -204,10 +208,10 @@ def _fazer_pedido(request):
 
     from .models import AdicionalPrato, ItemPedidoAdicional
 
-    def criar_item(prato, quantidade, preco_unitario, observacao="", adicional_ids=None):
+    def criar_item(prato, quantidade, preco_unitario, observacao="", adicional_ids=None, subtotal_promocional=None):
         item_pedido = ItemPedidoCozinha.objects.create(
             pedido=pedido, prato=prato, quantidade=quantidade,
-            preco_unitario=preco_unitario, observacao=observacao,
+            preco_unitario=preco_unitario, observacao=observacao, subtotal_promocional=subtotal_promocional,
         )
         if adicional_ids:
             adicionais = AdicionalPrato.objects.filter(
@@ -243,20 +247,26 @@ def _fazer_pedido(request):
             if not promocao or not promocao.disponivel_agora:
                 transaction.set_rollback(True)
                 return JsonResponse({"ok": False, "erro": "Uma promoção não está mais disponível. Revise o carrinho."}, status=400)
-            promo_itens = list(promocao.itens.all())
-            if not promo_itens or any(not pi.prato.disponivel or pi.quantidade < 1 for pi in promo_itens):
+            promo_itens = promocao.itens_disponiveis()
+            if not promo_itens:
                 transaction.set_rollback(True)
                 return JsonResponse({"ok": False, "erro": "Uma promoção contém itens indisponíveis."}, status=400)
             total_regular = sum((pi.prato.preco * pi.quantidade for pi in promo_itens), Decimal("0"))
-            restante = promocao.preco_promocional
+            preco_combo = promocao.preco_promocional * quantidade_carrinho
+            regular_acumulado = rateado = Decimal("0")
             for idx, pi in enumerate(promo_itens):
-                if idx == len(promo_itens)-1:
-                    preco_linha = restante
+                regular_acumulado += pi.prato.preco * pi.quantidade
+                if idx == len(promo_itens) - 1:
+                    ate_item = preco_combo
                 else:
-                    preco_linha = (promocao.preco_promocional * (pi.prato.preco*pi.quantidade) / total_regular).quantize(Decimal("0.01")) if total_regular else Decimal("0")
-                    restante -= preco_linha
-                unitario = (preco_linha / pi.quantidade).quantize(Decimal("0.01")) if pi.quantidade else Decimal("0")
-                criar_item(pi.prato, pi.quantidade * quantidade_carrinho, unitario, f"Promoção: {promocao.titulo}")
+                    ate_item = (preco_combo * regular_acumulado / total_regular).quantize(Decimal("0.01")) if total_regular else Decimal("0")
+                subtotal = ate_item - rateado
+                rateado = ate_item
+                quantidade = pi.quantidade * quantidade_carrinho
+                criar_item(
+                    pi.prato, quantidade, (subtotal / quantidade).quantize(Decimal("0.01")),
+                    f"Promoção: {promocao.titulo}", subtotal_promocional=subtotal,
+                )
             continue
         prato = Prato.objects.filter(pk=item.get("prato_id"), disponivel=True).first()
         if not prato:
@@ -392,7 +402,10 @@ def painel_cozinha(request):
             "atrasados": sum(1 for p in list(pedidos_recebidos) + list(pedidos_preparo) if p.nivel_atraso in ["atrasado", "critico"]),
         },
     }
-    return render(request, "cozinha/painel.html", contexto)
+    template = "cozinha/painel.html"
+    if request.GET.get("conteudo") == "1":
+        template += "#conteudo_cozinha"
+    return render(request, template, contexto)
 
 
 @login_required
@@ -430,12 +443,17 @@ def alternar_checklist(request, checklist_id):
 @login_required
 def dados_painel(request):
     ativos = PedidoCozinha.objects.exclude(status__in=["entregue", "cancelado"])
+    pedidos = list(ativos.order_by("pk").values_list("pk", "status", "prioridade"))
+    chamados = list(ChamadoAtendente.objects.filter(atendido=False).order_by("pk").values_list("pk", flat=True))
+    contagens = Counter(status for _, status, _ in pedidos)
     return JsonResponse({
-        "recebidos": ativos.filter(status="recebido").count(),
-        "em_preparo": ativos.filter(status="em_preparo").count(),
-        "prontos": ativos.filter(status="pronto").count(),
-        "em_entrega": ativos.filter(status="em_entrega").count(),
-        "chamados": ChamadoAtendente.objects.filter(atendido=False).count(),
+        "recebidos": contagens["recebido"],
+        "em_preparo": contagens["em_preparo"],
+        "prontos": contagens["pronto"],
+        "em_entrega": contagens["em_entrega"],
+        "chamados": len(chamados),
+        "ids_recebidos": [pk for pk, status, _ in pedidos if status == "recebido"],
+        "revisao": hashlib.sha256(json.dumps([pedidos, chamados]).encode()).hexdigest(),
         "atualizado_em": timezone.localtime().strftime("%H:%M:%S"),
     })
 
