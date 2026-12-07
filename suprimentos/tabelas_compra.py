@@ -6,7 +6,7 @@ from itertools import pairwise
 
 from PIL import Image, ImageOps
 
-COLUNAS = (0, 2, 3, 4, 5, 10)
+COLUNAS = (0, 2, 3, 4, 5, 9, 10)
 CODIGO = re.compile(r"\d{4,12}")
 QUANTIDADE = re.compile(r"[1-9]\d{0,5}")
 EMBALAGEM = re.compile(r"(?P<caixas>[1-9]\d*)\s*cx\s*(?P<unidades>[1-9]\d*)\s*unid\.?", re.I)
@@ -25,35 +25,69 @@ def _moeda(celula):
 
 def itens_da_tabela(linhas):
     """Retorna itens do layout tabular ou None quando é outro tipo de tabela."""
-    linhas = [[" ".join((celula or "").split()) for celula in linha] for linha in linhas if len(linha) == 11]
-    candidatos = [linha for linha in linhas if CODIGO.fullmatch(linha[0]) or EMBALAGEM.fullmatch(linha[4])]
+    linhas = list(_normalizar_linhas(linhas))
+    candidatos = [linha for linha in linhas if CODIGO.fullmatch(linha[0]) or EMBALAGEM.fullmatch(linha[3])]
     if not candidatos or not any(
-        EMBALAGEM.fullmatch(linha[4])
-        or (CODIGO.fullmatch(linha[0]) and _moeda(linha[5]) and _moeda(linha[10]))
+        EMBALAGEM.fullmatch(linha[3])
+        or (CODIGO.fullmatch(linha[0]) and _moeda(linha[4]) and _moeda(linha[6]))
         for linha in candidatos
     ):
         return None
 
     itens = []
-    for linha in linhas:
-        codigo, nome, qtd, embalagem, unitario, total = (linha[i] for i in COLUNAS)
-        if not (CODIGO.fullmatch(codigo) or EMBALAGEM.fullmatch(embalagem) or (
-            QUANTIDADE.fullmatch(qtd) and nome and (_moeda(unitario) or _moeda(total))
+    for codigo, nome, qtd, embalagem, tabela, liquido, total in linhas:
+        codigo_valido = bool(CODIGO.fullmatch(codigo))
+        pacote = EMBALAGEM.fullmatch(embalagem)
+        quantidade = int(qtd) if QUANTIDADE.fullmatch(qtd) else None
+        preco_tabela, preco_liquido, valor_total = map(_moeda, (tabela, liquido, total))
+        if not (codigo_valido or pacote or (
+            quantidade and nome and (preco_liquido or preco_tabela or valor_total)
         )):
             continue
-        quantidade = int(qtd) if QUANTIDADE.fullmatch(qtd) else None
-        preco_unitario, valor_total = _moeda(unitario), _moeda(total)
-        conferir_total = preco_unitario is None or quantidade is None or preco_unitario * quantidade != valor_total
-        linha_incompleta = not (CODIGO.fullmatch(codigo) and nome and quantidade and valor_total and EMBALAGEM.fullmatch(embalagem))
+        unidades_por_caixa = int(pacote["unidades"]) if pacote and pacote["caixas"] == "1" else None
+        preco_caixa = preco_liquido if preco_liquido is not None else preco_tabela
+        conferir_total = preco_caixa is None or quantidade is None or preco_caixa * quantidade != valor_total
+        linha_incompleta = not (codigo_valido and nome and quantidade and valor_total and unidades_por_caixa)
         itens.append({
-            "codigo_fornecedor": codigo if CODIGO.fullmatch(codigo) else "",
+            "codigo_fornecedor": codigo if codigo_valido else "",
             "nome": nome,
             "quantidade": quantidade,
             "embalagem": embalagem,
+            "unidades_por_caixa": unidades_por_caixa,
+            "unidades_total": quantidade * unidades_por_caixa if quantidade and unidades_por_caixa else None,
+            "preco_caixa": preco_caixa,
             "valor_total": valor_total,
             "revisar": linha_incompleta or conferir_total,
         })
     return itens
+
+
+def _normalizar_linhas(linhas):
+    for linha in linhas:
+        # O PDF completo tem uma coluna de ordem antes do código. Células
+        # mescladas do rodapé podem acrescentar posições vazias entre os preços.
+        celulas = [" ".join(celula.split()) for celula in linha if celula is not None]
+        if (
+            len(celulas) == 11 and QUANTIDADE.fullmatch(celulas[0])
+            and len(celulas[0]) < 4 and CODIGO.fullmatch(celulas[1])
+        ):
+            yield tuple(celulas[i] for i in (1, 2, 3, 4, 5, 9, 10))
+        elif len(linha) == 11:
+            yield tuple(" ".join((linha[i] or "").split()) for i in COLUNAS)
+
+
+def totais_da_tabela(linhas):
+    quantidade = valor = None
+    for linha in linhas:
+        celulas = [" ".join(celula.split()) for celula in linha if celula and celula.strip()]
+        if len(celulas) < 2:
+            continue
+        rotulo = celulas[0].lower().rstrip(":")
+        if rotulo == "qtde. total" and QUANTIDADE.fullmatch(celulas[-1]):
+            quantidade = int(celulas[-1])
+        elif rotulo == "valor total":
+            valor = _moeda(celulas[-1])
+    return quantidade, valor
 
 
 def _limites(mascara, *, verticais):

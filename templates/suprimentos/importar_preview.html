@@ -42,7 +42,7 @@
         <input type="hidden" name="categoria_id" value="{{ categoria_id }}">
 
         {% if tem_embalagem %}
-        <p class="aviso">A quantidade está na embalagem do pedido. Por exemplo, 1 caixa com 6 unidades aparece como quantidade 1. Se seu cadastro movimenta unidades avulsas, ajuste a quantidade antes de confirmar.</p>
+        <p class="aviso">Nas linhas com embalagem, os valores e as quantidades iniciais seguem as caixas master do pedido. O total em unidades é mostrado para conferência.</p>
         {% endif %}
         <div class="tabela-importacao">
         <table class="preview-table">
@@ -59,8 +59,16 @@
                         {% endif %}
                         {% if item.revisar %}<small class="origem-item revisar-item">Confira esta linha no documento.</small>{% endif %}
                     </td>
-                    <td><input type="number" class="qtd" name="quantidade" value="{{ item.quantidade|default_if_none:''|unlocalize }}" aria-label="Quantidade do pedido" min="1" max="999999" required></td>
-                    <td><input type="number" class="valor" name="valor_total" value="{{ item.valor_total|default_if_none:''|unlocalize }}" aria-label="Valor total em reais" step="0.01" min="0.01" required></td>
+                    <td>
+                        <input type="number" class="qtd" name="quantidade" value="{{ item.quantidade|default_if_none:''|unlocalize }}" aria-label="Quantidade do pedido" min="1" max="999999" required>
+                        {% if item.unidades_por_caixa %}
+                            <small class="origem-item">{{ item.unidades_por_caixa }} unid. por caixa · {{ item.unidades_total|default_if_none:"—" }} unid. no pedido</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <input type="number" class="valor" name="valor_total" value="{{ item.valor_total|default_if_none:''|unlocalize }}" aria-label="Valor total em reais" step="0.01" min="0.01" required>
+                        {% if item.preco_caixa %}<small class="origem-item">R$ {{ item.preco_caixa|floatformat:2 }} por caixa no arquivo</small>{% endif %}
+                    </td>
                     <td><button type="button" class="remover-linha" aria-label="Remover item">✕</button></td>
                 </tr>
                 {% endfor %}

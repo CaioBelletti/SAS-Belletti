@@ -12,9 +12,9 @@ from reportlab.pdfgen.canvas import Canvas
 
 from catalogo.models import Categoria, Produto
 
-from .importacao import ExtracaoNaoSuportadaError, reconhecer_itens
+from .importacao import ExtracaoNaoSuportadaError, _conferir_totais_documento, reconhecer_itens
 from .models import Fornecedor, OrdemCompra
-from .tabelas_compra import itens_da_tabela
+from .tabelas_compra import itens_da_tabela, totais_da_tabela
 
 
 ITENS_PEDIDO = (
@@ -97,6 +97,26 @@ class ReconhecerPedidoTests(SimpleTestCase):
         self.assertTrue(itens[0]["revisar"])
         self.assertIsNone(itens[0]["valor_total"])
 
+    def test_pdf_com_numeracao_e_rodape_mesclado_preserva_ultimos_itens_e_preco_liquido(self):
+        tabela = [
+            ["6", "12345", "Produto com desconto", "1", "1Cx\n12Unid", "R$ 30,00",
+             "-----", "-----", None, "R$ 25,00", "R$ 25,00", None, "R$ 25,00"],
+            ["7", "23456", "Último produto", "5", "1Cx\n10Unid", "R$ 20,00",
+             "-----", "-----", None, "R$ 20,00", "R$ 20,00", None, "R$ 100,00"],
+            ["Qtde. Total:", *([None] * 10), "6", None],
+            ["Valor total:", *([None] * 10), "R$ 125,00", None],
+        ]
+        itens = itens_da_tabela(tabela)
+        self.assertEqual([i["codigo_fornecedor"] for i in itens], ["12345", "23456"])
+        self.assertEqual([i["unidades_por_caixa"] for i in itens], [12, 10])
+        self.assertEqual([i["unidades_total"] for i in itens], [12, 50])
+        self.assertEqual(itens[0]["preco_caixa"], Decimal("25.00"))
+        self.assertTrue(all(not item["revisar"] for item in itens))
+        totais = [totais_da_tabela(tabela)]
+        _conferir_totais_documento(itens, totais)
+        with self.assertRaisesRegex(ExtracaoNaoSuportadaError, "divergem"):
+            _conferir_totais_documento(itens[:1], totais)
+
     def test_lista_simples_mantem_nome_terminado_em_ex(self):
         itens = reconhecer_itens(SimpleUploadedFile("lista.txt", "Pokémon Mega Rayquaza EX x 2 R$ 12,30".encode()))
         self.assertEqual(itens, [{"nome": "Pokémon Mega Rayquaza EX", "quantidade": 2, "valor_total": Decimal("12.30")}])
@@ -122,6 +142,7 @@ class FluxoImportacaoTests(TestCase):
         revisao = self.client.post(reverse("suprimentos:importar_upload"), dados, secure=True)
         self.assertContains(revisao, "Cód. 37562")
         self.assertContains(revisao, "1Cx 12Unid")
+        self.assertContains(revisao, "12 unid. por caixa · 24 unid. no pedido")
         self.assertContains(revisao, 'value="1288.20"')
         self.assertEqual(len(revisao.context["itens"]), 6)
         self.assertFalse(OrdemCompra.objects.exists())

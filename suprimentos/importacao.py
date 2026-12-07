@@ -12,7 +12,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from time import monotonic
 
-from .tabelas_compra import itens_da_tabela, ler_tabela_imagem, preparar_imagem
+from .tabelas_compra import itens_da_tabela, ler_tabela_imagem, preparar_imagem, totais_da_tabela
 
 EXTENSOES_IMAGEM = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -71,10 +71,13 @@ def reconhecer_itens(arquivo_django):
         import pdfplumber
 
         itens = []
+        totais_documento = []
         with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
             for pagina in pdf.pages:
+                tabelas = pagina.extract_tables()
+                totais_documento.extend(totais_da_tabela(tabela) for tabela in tabelas)
                 da_pagina = [
-                    item for tabela in pagina.extract_tables()
+                    item for tabela in tabelas
                     for item in (itens_da_tabela(tabela) or [])
                 ]
                 if da_pagina:
@@ -85,6 +88,8 @@ def reconhecer_itens(arquivo_django):
                     itens.extend(parse_linhas(texto))
                 else:
                     itens.extend(ler_imagem(pagina.to_image(resolution=170).original))
+        if any(item.get("codigo_fornecedor") for item in itens):
+            _conferir_totais_documento(itens, totais_documento)
         return itens
 
     if any(nome.endswith(ext) for ext in EXTENSOES_IMAGEM):
@@ -96,6 +101,18 @@ def reconhecer_itens(arquivo_django):
     raise ExtracaoNaoSuportadaError(
         "Formato não suportado. Envie um arquivo .txt, .pdf, .png, .jpg ou .webp."
     )
+
+
+def _conferir_totais_documento(itens, totais_documento):
+    quantidades = [item["quantidade"] for item in itens]
+    valores = [item["valor_total"] for item in itens]
+    for qtd_documento, valor_documento in totais_documento:
+        qtd_diverge = qtd_documento is not None and (None in quantidades or qtd_documento != sum(quantidades))
+        valor_diverge = valor_documento is not None and (None in valores or valor_documento != sum(valores))
+        if qtd_diverge or valor_diverge:
+            raise ExtracaoNaoSuportadaError(
+                "As quantidades ou os subtotais reconhecidos divergem do resumo do PDF. Confira se o arquivo inclui todas as páginas."
+            )
 
 
 # Valor com indício real de moeda: prefixo R$/$, ou formato decimal
