@@ -61,19 +61,23 @@ async function buscarProdutosOffline(termo) {
                 }
                 cursor.continue();
             } else {
-                resolve(resultado.slice(0, 10));
+                const exatos = resultado.filter(p => p.sku.toLowerCase() === termoBusca || p.codigo_barras === termo || p.ean === termo);
+                resolve((exatos.length ? exatos : resultado).slice(0, 10));
             }
         };
     });
 }
 
 async function enfileirarVendaOffline(payload) {
-    payload.uuid_offline = crypto.randomUUID();
+    payload.uuid_offline ||= crypto.randomUUID();
     payload.salva_em = new Date().toISOString();
     const db = await abrirBancoOffline();
-    const tx = db.transaction("vendas_pendentes", "readwrite");
-    tx.objectStore("vendas_pendentes").put(payload);
-    return payload.uuid_offline;
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction("vendas_pendentes", "readwrite");
+        tx.oncomplete = () => resolve(payload.uuid_offline);
+        tx.onabort = () => reject(tx.error);
+        tx.objectStore("vendas_pendentes").put(payload);
+    });
 }
 
 async function contarVendasPendentes() {
@@ -114,6 +118,7 @@ async function sincronizarVendasPendentes(csrftoken) {
             }
             if (!r.ok && r.pendente_revisao) {
                 store.delete(r.uuid_offline);
+                if (typeof mostrarMensagem === "function") mostrarMensagem(r.erro || "Há uma venda offline aguardando revisão.", "atencao");
             }
         });
         return { sincronizadas, pendentes: vendas.length - sincronizadas };
@@ -122,23 +127,31 @@ async function sincronizarVendasPendentes(csrftoken) {
     }
 }
 
-window.addEventListener("online", () => {
+let sincronizacaoEmAndamento = false;
+
+async function sincronizarFilaPDV() {
     const csrftoken = document.querySelector("[name=csrfmiddlewaretoken]")?.value;
-    if (csrftoken) {
-        sincronizarVendasPendentes(csrftoken).then((r) => {
-            if (r.sincronizadas > 0 && typeof mostrarMensagem === "function") {
-                mostrarMensagem(`${r.sincronizadas} venda(s) offline sincronizada(s) com sucesso.`, "sucesso");
-            }
-            if (typeof atualizarIndicadorOffline === "function") atualizarIndicadorOffline();
-        });
+    if (!csrftoken || !navigator.onLine || sincronizacaoEmAndamento) return;
+    sincronizacaoEmAndamento = true;
+    try {
+        const resultado = await sincronizarVendasPendentes(csrftoken);
+        if (resultado.sincronizadas > 0 && typeof mostrarMensagem === "function") {
+            mostrarMensagem(resultado.sincronizadas + " venda(s) offline sincronizada(s).", "sucesso");
+        }
+    } finally {
+        sincronizacaoEmAndamento = false;
+        atualizarIndicadorOffline();
     }
-});
+}
+
+window.addEventListener("online", sincronizarFilaPDV);
+document.addEventListener("DOMContentLoaded", sincronizarFilaPDV);
 
 async function atualizarIndicadorOffline() {
     const el = document.getElementById("indicadorOffline");
     if (!el) return;
 
-    const pendentes = await contarVendasPendentes();
+    const pendentes = await contarVendasPendentes().catch(() => 0);
     const offline = !navigator.onLine;
 
     if (!offline && pendentes === 0) {
@@ -162,4 +175,7 @@ window.addEventListener("offline", atualizarIndicadorOffline);
 window.addEventListener("online", () => setTimeout(atualizarIndicadorOffline, 1500));
 document.addEventListener("DOMContentLoaded", atualizarIndicadorOffline);
 
-sincronizarCatalogoLocal();
+document.addEventListener("DOMContentLoaded", () => {
+    const ultima = Date.parse(localStorage.getItem("belletti_catalogo_sincronizado_em") || "");
+    if (navigator.onLine && !(Date.now() - ultima < 5 * 60 * 1000)) sincronizarCatalogoLocal();
+});

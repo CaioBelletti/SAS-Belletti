@@ -1,9 +1,10 @@
 import json
 from decimal import Decimal, InvalidOperation
+from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
-from django.db.models import Q
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -21,23 +22,32 @@ from .services import (
 )
 
 
+def _produtos_para_pdv():
+    reservas_ativas = Q(reservas__status="ativa") & (
+        Q(reservas__validade__isnull=True) | Q(reservas__validade__gte=timezone.localdate())
+    )
+    return Produto.objects.filter(ativo=True).annotate(
+        reservado_pdv=Sum("reservas__quantidade", filter=reservas_ativas, default=0)
+    ).order_by("nome", "pk")
+
+
 @login_required
 def pdv(request):
     clientes = Cliente.objects.order_by("nome")
+    config_fidelidade = get_config_fidelidade()
     clientes_pontos = {
         str(c.id): {
             "pontos": c.pontos_fidelidade,
-            "valor": str(c.valor_pontos_em_reais),
+            "valor": str(c.pontos_fidelidade * config_fidelidade.valor_resgate_ponto),
             "credito": str(c.saldo_credito),
             "blacklist": c.blacklist,
             "blacklist_motivo": c.blacklist_motivo,
         }
         for c in clientes
     }
-    config_fidelidade = get_config_fidelidade()
     return render(request, "vendas/pdv.html", {
         "clientes": clientes,
-        "clientes_pontos_json": json.dumps(clientes_pontos),
+        "clientes_pontos": clientes_pontos,
         "valor_resgate_ponto": config_fidelidade.valor_resgate_ponto,
         "fidelidade_ativa": config_fidelidade.ativo,
     })
@@ -50,32 +60,13 @@ def api_buscar_produtos(request):
     if len(termo) < 1:
         return JsonResponse({"produtos": []})
 
-    # Match exato de código de barras ou SKU (fluxo do leitor de código de
-    # barras: ele "digita" o código inteiro de uma vez) tem prioridade —
-    # se achar, retorna só ele, pra já poder adicionar direto sem ambiguidade.
-    exato = Produto.objects.filter(ativo=True).filter(
-        Q(codigo_barras__iexact=termo) | Q(sku__iexact=termo)
-    ).first()
-    if exato:
-        return JsonResponse({
-            "produtos": [{
-                "id": exato.id,
-                "sku": exato.sku,
-                "nome": exato.nome,
-                "preco_venda": str(exato.preco_venda),
-                "estoque_atual": exato.estoque_atual,
-                "estoque_disponivel": exato.estoque_disponivel,
-                "grading": exato.grading_display,
-                "variante": exato.variante_display,
-            }],
-            "match_exato": True,
-        })
-
-    produtos = (
-        Produto.objects.filter(ativo=True)
-        .filter(Q(sku__icontains=termo) | Q(nome__icontains=termo) | Q(codigo_barras__icontains=termo))
-        .distinct()[:8]
-    )
+    ativos = _produtos_para_pdv()
+    codigos = Q(codigo_barras__iexact=termo) | Q(ean__iexact=termo) | Q(sku__iexact=termo)
+    exatos = list(ativos.filter(codigos)[:8])
+    produtos = exatos or ativos.filter(
+        Q(sku__icontains=termo) | Q(nome__icontains=termo)
+        | Q(codigo_barras__icontains=termo) | Q(ean__icontains=termo)
+    )[:8]
 
     return JsonResponse({
         "produtos": [
@@ -85,13 +76,13 @@ def api_buscar_produtos(request):
                 "nome": p.nome,
                 "preco_venda": str(p.preco_venda),
                 "estoque_atual": p.estoque_atual,
-                "estoque_disponivel": p.estoque_disponivel,
+                "estoque_disponivel": max(0, p.estoque_atual - p.reservado_pdv),
                 "grading": p.grading_display,
                 "variante": p.variante_display,
             }
             for p in produtos
         ],
-        "match_exato": False,
+        "match_exato": len(exatos) == 1,
     })
 
 
@@ -160,10 +151,16 @@ def api_salvar_orcamento(request):
         desconto = Decimal("0")
 
     try:
+        pontos, credito, cupom, desconto_beneficios = _beneficios_pdv(dados)
         with transaction.atomic():
             venda = Venda.objects.create(
                 cliente_id=cliente_id,
-                desconto=desconto,
+                desconto=desconto + desconto_beneficios,
+                pontos_resgatados=pontos,
+                credito_usado=credito,
+                cupom=cupom,
+                acrescimo=Decimal(str(dados.get("acrescimo") or "0")),
+                canal=dados.get("canal") if dados.get("canal") in dict(Venda.CANAL_CHOICES) else "fisica",
                 observacoes=observacoes,
                 vendedor=request.user,
                 status="orcamento",
@@ -175,6 +172,7 @@ def api_salvar_orcamento(request):
                     produto=produto,
                     quantidade=int(item["quantidade"]),
                     preco_unitario=Decimal(str(item["preco_unitario"])),
+                    desconto=Decimal(str(item.get("desconto") or "0")),
                 )
     except Produto.DoesNotExist:
         return JsonResponse({"ok": False, "erro": "Produto não encontrado."}, status=400)
@@ -182,6 +180,42 @@ def api_salvar_orcamento(request):
         return JsonResponse({"ok": False, "erro": "Não foi possível salvar o orçamento."}, status=400)
 
     return JsonResponse({"ok": True, "venda_id": venda.id, "total": str(venda.total)})
+
+
+def _beneficios_pdv(dados):
+    try:
+        pontos_resgatar = int(dados.get("pontos_resgatar") or 0)
+    except (ValueError, TypeError):
+        pontos_resgatar = 0
+
+    desconto_pontos = Decimal("0")
+    if pontos_resgatar > 0:
+        config = get_config_fidelidade()
+        desconto_pontos = pontos_resgatar * config.valor_resgate_ponto
+
+    try:
+        credito_usar = Decimal(str(dados.get("credito_usar") or "0"))
+    except InvalidOperation:
+        raise ValueError("Valor de crédito inválido.")
+    if credito_usar < 0:
+        credito_usar = Decimal("0")
+
+    from .models import CupomDesconto
+    cupom = None
+    desconto_cupom = Decimal("0")
+    cupom_id = dados.get("cupom_id")
+    if cupom_id:
+        cupom = CupomDesconto.objects.filter(pk=cupom_id).first()
+        if not cupom or not cupom.valido:
+            raise CupomInvalidoError("Cupom inválido ou expirado.")
+        subtotal_itens = sum(
+            (max(
+                Decimal(str(i["preco_unitario"])) * int(i["quantidade"]) - Decimal(str(i.get("desconto") or "0")),
+                Decimal("0"),
+            ) for i in dados["itens"]), Decimal("0")
+        )
+        desconto_cupom = cupom.calcular_desconto(subtotal_itens)
+    return pontos_resgatar, credito_usar, cupom, desconto_pontos + credito_usar + desconto_cupom
 
 
 def _processar_venda_payload(dados, usuario, uuid_offline=None):
@@ -218,40 +252,12 @@ def _processar_venda_payload(dados, usuario, uuid_offline=None):
     cliente_id = dados.get("cliente_id") or None
     canal = dados.get("canal") if dados.get("canal") in dict(Venda.CANAL_CHOICES) else "fisica"
 
-    try:
-        pontos_resgatar = int(dados.get("pontos_resgatar") or 0)
-    except (ValueError, TypeError):
-        pontos_resgatar = 0
-
-    desconto_pontos = Decimal("0")
-    if pontos_resgatar > 0:
-        config = get_config_fidelidade()
-        desconto_pontos = pontos_resgatar * config.valor_resgate_ponto
-
-    try:
-        credito_usar = Decimal(str(dados.get("credito_usar") or "0"))
-    except InvalidOperation:
-        raise ValueError("Valor de crédito inválido.")
-    if credito_usar < 0:
-        credito_usar = Decimal("0")
-
-    from .models import CupomDesconto
-    cupom = None
-    desconto_cupom = Decimal("0")
-    cupom_id = dados.get("cupom_id")
-    if cupom_id:
-        cupom = CupomDesconto.objects.filter(pk=cupom_id).first()
-        if not cupom or not cupom.valido:
-            raise CupomInvalidoError("Cupom inválido ou expirado.")
-        subtotal_bruto = sum(
-            (Decimal(str(i["preco_unitario"])) * int(i["quantidade"]) for i in itens), Decimal("0")
-        )
-        desconto_cupom = cupom.calcular_desconto(subtotal_bruto)
+    pontos_resgatar, credito_usar, cupom, desconto_beneficios = _beneficios_pdv(dados)
 
     with transaction.atomic():
         venda = Venda.objects.create(
             cliente_id=cliente_id,
-            desconto=desconto + desconto_pontos + credito_usar + desconto_cupom,
+            desconto=desconto + desconto_beneficios,
             acrescimo=acrescimo,
             observacoes=observacoes,
             vendedor=usuario,
@@ -262,7 +268,7 @@ def _processar_venda_payload(dados, usuario, uuid_offline=None):
             uuid_offline=uuid_offline,
         )
         for item in itens:
-            produto = Produto.objects.select_for_update().get(pk=item["produto_id"])
+            produto = Produto.objects.get(pk=item["produto_id"])
             try:
                 desconto_item = Decimal(str(item.get("desconto") or "0"))
             except InvalidOperation:
@@ -307,8 +313,25 @@ def api_finalizar_venda(request):
     except json.JSONDecodeError:
         return JsonResponse({"ok": False, "erro": "Dados inválidos."}, status=400)
 
+    if not isinstance(dados, dict):
+        return JsonResponse({"ok": False, "erro": "Dados inválidos."}, status=400)
+    chave = dados.get("uuid_offline")
+    if chave:
+        try:
+            chave = str(UUID(str(chave)))
+        except ValueError:
+            return JsonResponse({"ok": False, "erro": "Identificador da venda inválido."}, status=400)
+        existente = Venda.objects.filter(uuid_offline=chave, vendedor=request.user).first()
+        if existente:
+            return _recibo_venda(existente)
+
     try:
-        venda = _processar_venda_payload(dados, request.user)
+        venda = _processar_venda_payload(dados, request.user, uuid_offline=chave or None)
+    except IntegrityError:
+        existente = Venda.objects.filter(uuid_offline=chave, vendedor=request.user).first() if chave else None
+        if existente:
+            return _recibo_venda(existente)
+        return JsonResponse({"ok": False, "erro": "Não foi possível concluir a venda."}, status=400)
     except (EstoqueInsuficienteError, PontosInsuficientesError, CupomInvalidoError, ValeInvalidoError, ValueError) as exc:
         return JsonResponse({"ok": False, "erro": str(exc)}, status=400)
     except Produto.DoesNotExist:
@@ -318,17 +341,21 @@ def api_finalizar_venda(request):
     except Exception:
         return JsonResponse({"ok": False, "erro": "Não foi possível concluir a venda."}, status=400)
 
+    from auditoria.models import registrar
+
     if venda.status == "pendente_aprovacao":
-        from auditoria.models import registrar
         registrar(request.user, "venda_pendente_aprovacao", f"Venda #{venda.id} aguardando aprovação de desconto", request=request)
+    else:
+        registrar(request.user, "venda_fechada", f"Venda #{venda.id} — R$ {venda.total}", request=request)
+    return _recibo_venda(venda)
+
+
+def _recibo_venda(venda):
+    if venda.status == "pendente_aprovacao":
         return JsonResponse({
             "ok": True, "pendente_aprovacao": True, "venda_id": venda.id,
             "mensagem": "Desconto acima do permitido — venda enviada pra aprovação do gerente.",
         })
-
-    from auditoria.models import registrar
-    registrar(request.user, "venda_fechada", f"Venda #{venda.id} — R$ {venda.total}", request=request)
-
     return JsonResponse({"ok": True, "venda_id": venda.id, "total": str(venda.total)})
 
 
@@ -336,11 +363,12 @@ def api_finalizar_venda(request):
 @require_GET
 def api_produtos_offline(request):
     """Snapshot de todos os produtos ativos, pra guardar no IndexedDB do navegador e buscar sem internet."""
-    produtos = Produto.objects.filter(ativo=True).select_related("categoria")
+    produtos = _produtos_para_pdv()
     dados = [
         {
             "id": p.id, "sku": p.sku, "nome": p.nome,
             "preco_venda": str(p.preco_venda), "estoque_atual": p.estoque_atual,
+            "estoque_disponivel": max(0, p.estoque_atual - p.reservado_pdv),
             "grading": p.grading_display, "variante": p.variante_display,
             "codigo_barras": p.codigo_barras or "", "ean": p.ean or "",
         }
@@ -398,5 +426,8 @@ def api_sincronizar_offline(request):
                 uuid_offline=uuid_offline, payload_json=json.dumps(venda_payload), erro=str(exc),
             )
             resultados.append({"uuid_offline": uuid_offline, "ok": False, "erro": str(exc), "pendente_revisao": True})
+        except IntegrityError:
+            ja_processada = Venda.objects.filter(uuid_offline=uuid_offline, vendedor=request.user).exists()
+            resultados.append({"uuid_offline": uuid_offline, "ok": ja_processada, "ja_processada": ja_processada})
 
     return JsonResponse({"ok": True, "resultados": resultados})
