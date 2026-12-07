@@ -14,3 +14,8 @@
 .supply-workspace td.workspace-empty{text-align:center;padding:36px 16px;color:var(--text-muted);border-bottom:0}
 .supply-workspace .card-title{margin-bottom:12px}
 @media(max-width:600px){.supply-workspace .topbar{flex-wrap:wrap;gap:12px}}
+
+.preco-sugerido-bloco{margin:2px 0 0;color:var(--text-muted);font-size:13px}
+.preco-sugerido-bloco output{margin-inline:4px;color:var(--text-primary);font-weight:700}
+.supply-workspace .form-inline .preco-sugerido-bloco button{width:auto;min-height:32px;margin-inline-start:4px;padding:4px 8px;font-size:12px}
+.preco-sugerido-bloco[hidden],.preco-sugerido-bloco button[hidden]{display:none}

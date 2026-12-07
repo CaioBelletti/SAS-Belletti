@@ -6,6 +6,12 @@ from django.db.models import Q, Sum
 from django.core.validators import MinValueValidator
 
 
+def sugerir_preco_venda(custo_total, percentual):
+    if percentual is None or percentual <= 0:
+        return None
+    return (custo_total * (1 + percentual / 100)).quantize(Decimal("0.01"))
+
+
 class Categoria(models.Model):
     """Categoria do produto, ex: Pokémon, Yu-Gi-Oh, Magic, Acessórios."""
 
@@ -305,9 +311,7 @@ class Produto(models.Model):
 
     @property
     def preco_sugerido(self):
-        if self.margem_desejada is None or self.margem_desejada <= 0:
-            return None
-        return (self.custo_total * (1 + self.margem_desejada / 100)).quantize(Decimal("0.01"))
+        return sugerir_preco_venda(self.custo_total, self.margem_desejada)
 
     @property
     def e_composto(self):
