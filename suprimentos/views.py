@@ -2,11 +2,12 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 
 from catalogo.models import Categoria, Produto
 
-from .importacao import ExtracaoNaoSuportadaError, _normalizar_valor, extrair_texto, parse_linhas
+from .importacao import ExtracaoNaoSuportadaError, _normalizar_valor, reconhecer_itens
 from .models import Cotacao, Fornecedor, ItemCotacao, ItemOrdemCompra, OrdemCompra, PropostaCotacao
 from .services import NadaRecebidoError, OrdemJaRecebidaError, conferir_recebimento
 
@@ -223,7 +224,7 @@ def importar_upload(request):
             return redirect("suprimentos:importar_upload")
 
         try:
-            texto = extrair_texto(arquivo)
+            itens = reconhecer_itens(arquivo)
         except ExtracaoNaoSuportadaError as exc:
             messages.error(request, str(exc))
             return redirect("suprimentos:importar_upload")
@@ -231,7 +232,6 @@ def importar_upload(request):
             messages.error(request, "Não consegui ler esse arquivo. Tente outro formato.")
             return redirect("suprimentos:importar_upload")
 
-        itens = parse_linhas(texto)
         if not itens:
             messages.error(
                 request,
@@ -242,6 +242,7 @@ def importar_upload(request):
 
         return render(request, "suprimentos/importar_preview.html", {
             "itens": itens,
+            "tem_embalagem": any(item.get("embalagem") for item in itens),
             "fornecedor_id": fornecedor_id,
             "categoria_id": categoria_id,
         })
@@ -263,6 +264,7 @@ def _gerar_sku_unico(nome):
 
 
 @login_required
+@transaction.atomic
 def importar_confirmar(request):
     if request.method != "POST":
         return redirect("suprimentos:importar_upload")
@@ -276,30 +278,33 @@ def importar_confirmar(request):
     try:
         fornecedor = Fornecedor.objects.get(pk=fornecedor_id)
         categoria = Categoria.objects.get(pk=categoria_id)
-    except (Fornecedor.DoesNotExist, Categoria.DoesNotExist):
+    except (ValueError, TypeError, Fornecedor.DoesNotExist, Categoria.DoesNotExist):
         messages.error(request, "Fornecedor ou categoria inválidos.")
+        return redirect("suprimentos:importar_upload")
+
+    try:
+        linhas = []
+        for nome, qtd_str, valor_str in zip(nomes, quantidades, valores, strict=True):
+            nome = nome.strip()
+            quantidade = int(qtd_str)
+            valor_total = _normalizar_valor(valor_str)
+            if not nome or len(nome) > 200 or not 1 <= quantidade <= 999999:
+                raise ValueError
+            if not valor_total.is_finite() or valor_total <= 0 or valor_total.as_tuple().exponent < -2:
+                raise ValueError
+            preco_unitario = (valor_total / quantidade).quantize(Decimal("0.01"))
+            if not 0 < preco_unitario < Decimal("100000000"):
+                raise ValueError
+            linhas.append((nome, quantidade, preco_unitario))
+        if not linhas:
+            raise ValueError
+    except (InvalidOperation, ValueError):
+        messages.error(request, "Confira os nomes, as quantidades e os totais de todos os itens antes de confirmar.")
         return redirect("suprimentos:importar_upload")
 
     ordem = OrdemCompra.objects.create(fornecedor=fornecedor)
     criados, aproveitados = 0, 0
-
-    for nome, qtd_str, valor_str in zip(nomes, quantidades, valores):
-        nome = nome.strip()
-        if not nome:
-            continue
-        try:
-            quantidade = max(int(qtd_str), 1)
-        except (ValueError, TypeError):
-            quantidade = 1
-        try:
-            valor_total = _normalizar_valor(valor_str)
-        except (InvalidOperation, TypeError):
-            continue
-        if valor_total <= 0:
-            continue
-
-        preco_unitario = (valor_total / quantidade).quantize(Decimal("0.01"))
-
+    for nome, quantidade, preco_unitario in linhas:
         produto = Produto.objects.filter(nome__iexact=nome).first()
         if produto:
             aproveitados += 1
@@ -316,11 +321,6 @@ def importar_confirmar(request):
         ItemOrdemCompra.objects.create(
             ordem=ordem, produto=produto, quantidade=quantidade, preco_unitario=preco_unitario,
         )
-
-    if not ordem.itens.exists():
-        ordem.delete()
-        messages.error(request, "Nenhum item válido pra importar.")
-        return redirect("suprimentos:importar_upload")
 
     from aprovacoes.services import verificar_aprovacao_compra
     verificar_aprovacao_compra(ordem)

@@ -1,15 +1,18 @@
 """
 Importação de estoque a partir de print, PDF ou .txt.
 
-Fluxo: extrai texto bruto do arquivo (OCR pra imagem, leitura direta
-pra PDF/txt), depois tenta interpretar as linhas como itens de compra
-(nome, quantidade, valor). O resultado é sempre tratado como um
+Fluxo: preserva as colunas dos pedidos em tabela e usa leitura
+linear para listas simples. O resultado é sempre tratado como um
 RASCUNHO — a pessoa confere e corrige na tela de preview antes de
 qualquer coisa virar Ordem de compra de verdade.
 """
 import io
+import os
 import re
 from decimal import Decimal, InvalidOperation
+from time import monotonic
+
+from .tabelas_compra import itens_da_tabela, ler_tabela_imagem, preparar_imagem
 
 EXTENSOES_IMAGEM = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
@@ -18,40 +21,77 @@ class ExtracaoNaoSuportadaError(Exception):
     pass
 
 
-def extrair_texto(arquivo_django):
-    """Recebe um InMemoryUploadedFile do Django e devolve o texto bruto."""
+def reconhecer_itens(arquivo_django):
+    """Processa o arquivo enviado e devolve as linhas para revisão."""
     nome = arquivo_django.name.lower()
+    if arquivo_django.size > 15 * 1024 * 1024:
+        raise ExtracaoNaoSuportadaError("Envie um arquivo de até 15 MB.")
     conteudo = arquivo_django.read()
+    limite_ocr = monotonic() + 20
 
-    if nome.endswith(".txt"):
-        for encoding in ("utf-8", "latin-1"):
-            try:
-                return conteudo.decode(encoding)
-            except UnicodeDecodeError:
-                continue
-        return conteudo.decode("utf-8", errors="ignore")
-
-    if nome.endswith(".pdf"):
-        import pdfplumber
-
-        texto_paginas = []
-        with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
-            for pagina in pdf.pages:
-                texto_paginas.append(pagina.extract_text() or "")
-        return "\n".join(texto_paginas)
-
-    if any(nome.endswith(ext) for ext in EXTENSOES_IMAGEM):
-        import os
-
+    def ocr(imagem, *, modo, segundos=None, coordenadas=False, caracteres=None):
         import pytesseract
-        from PIL import Image
 
         caminho_customizado = os.environ.get("TESSERACT_CMD")
         if caminho_customizado:
             pytesseract.pytesseract.tesseract_cmd = caminho_customizado
+        tempo = min(segundos or 20, limite_ocr - monotonic())
+        if tempo <= 0:
+            raise ExtracaoNaoSuportadaError("O OCR excedeu o tempo de leitura. Envie o PDF original ou uma imagem por página.")
+        configuracao = f"--psm {modo}"
+        if caracteres:
+            configuracao += f" -c tessedit_char_whitelist={caracteres}"
+        opcoes = {"lang": "por+eng", "config": configuracao, "timeout": tempo}
+        try:
+            if coordenadas:
+                return pytesseract.image_to_data(imagem, output_type=pytesseract.Output.DICT, **opcoes)
+            return pytesseract.image_to_string(imagem, **opcoes)
+        except pytesseract.TesseractNotFoundError as exc:
+            raise ExtracaoNaoSuportadaError("A leitura de imagem está indisponível. Envie um PDF com texto selecionável ou um arquivo .txt.") from exc
+        except RuntimeError as exc:
+            if "timeout" in str(exc).lower():
+                raise ExtracaoNaoSuportadaError("O OCR excedeu o tempo de leitura. Envie o PDF original ou uma imagem por página.") from exc
+            raise
 
-        imagem = Image.open(io.BytesIO(conteudo))
-        return pytesseract.image_to_string(imagem, lang="por+eng")
+    def ler_imagem(imagem):
+        pronta = preparar_imagem(imagem)
+        tabela = ler_tabela_imagem(pronta, ocr, segundos=15)
+        if tabela is not None:
+            return tabela
+        return _interpretar_texto(ocr(pronta, modo=3))
+
+    if nome.endswith(".txt"):
+        try:
+            texto = conteudo.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            texto = conteudo.decode("latin-1")
+        return _interpretar_texto(texto)
+
+    if nome.endswith(".pdf"):
+        import pdfplumber
+
+        itens = []
+        with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
+            for pagina in pdf.pages:
+                da_pagina = [
+                    item for tabela in pagina.extract_tables()
+                    for item in (itens_da_tabela(tabela) or [])
+                ]
+                if da_pagina:
+                    itens.extend(da_pagina)
+                    continue
+                texto = pagina.extract_text() or ""
+                if texto.strip() and not _parece_tabela_fornecedor(texto):
+                    itens.extend(parse_linhas(texto))
+                else:
+                    itens.extend(ler_imagem(pagina.to_image(resolution=170).original))
+        return itens
+
+    if any(nome.endswith(ext) for ext in EXTENSOES_IMAGEM):
+        from PIL import Image
+
+        with Image.open(io.BytesIO(conteudo)) as imagem:
+            return ler_imagem(imagem)
 
     raise ExtracaoNaoSuportadaError(
         "Formato não suportado. Envie um arquivo .txt, .pdf, .png, .jpg ou .webp."
@@ -124,7 +164,25 @@ def _extrair_qtd_do_final(texto):
 
 
 def _limpar_nome(texto):
-    return re.sub(r"\s{2,}", " ", texto).strip(" -–—:xX")
+    return re.sub(r"\s{2,}", " ", texto).strip(" -–—:")
+
+
+def _parece_tabela_fornecedor(texto):
+    embalagem = re.search(r"\d+\s*(?:cx|unid)\b", texto, re.IGNORECASE)
+    codigos = re.findall(r"(?<![\d.,])\d{5,10}(?![\d.,])", texto)
+    return bool(embalagem and codigos) or any(
+        len(_PADRAO_VALOR.findall(linha)) >= 3 and len(re.findall(r"\b\d{5}\b", linha)) >= 2
+        for linha in texto.splitlines()
+    )
+
+
+def _interpretar_texto(texto):
+    if _parece_tabela_fornecedor(texto):
+        raise ExtracaoNaoSuportadaError(
+            "As colunas do pedido ficaram misturadas. Envie o PDF original ou um print nítido "
+            "com a grade completa, do código do produto até o total da linha."
+        )
+    return parse_linhas(texto)
 
 
 def parse_linhas(texto: str):
