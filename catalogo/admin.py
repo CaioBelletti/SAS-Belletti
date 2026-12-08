@@ -103,9 +103,8 @@ class ProdutoAdmin(admin.ModelAdmin):
     grading_fmt.short_description = "Grading"
 
     def preco_sugerido_fmt(self, obj):
-        if obj is None or obj.preco_sugerido is None:
-            return "— preencha a margem desejada acima —"
-        return f"R$ {obj.preco_sugerido} (calculado ao digitar, mas você pode ajustar o preço de venda manualmente)"
+        preco = obj.preco_sugerido if obj is not None else None
+        return format_html('<output id="preco-sugerido" aria-live="polite">{}</output>', f"R$ {preco}" if preco is not None else "—")
     preco_sugerido_fmt.short_description = "Preço sugerido"
 
     def preco_medio_venda_fmt(self, obj):

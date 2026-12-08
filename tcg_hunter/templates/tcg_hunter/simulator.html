@@ -1,0 +1,15 @@
+{% extends "tcg_hunter/base.html" %}
+{% block hunter_title %}Simulador de importação{% endblock %}
+{% block hunter_content %}
+<header class="hunter-hero"><div><h1>Simulador de importação</h1><p>{% if item %}{{ item.name }} · {% endif %}Composição do custo, margem de revenda e teto de aquisição.</p></div><a class="hunter-button" href="{% url 'tcg_hunter:routes' %}">Perfis logísticos</a></header>
+<div class="hunter-board hunter-simulator">
+  <section class="hunter-panel hunter-form-panel">
+    <h2>Dados da operação</h2>
+    <form method="post">{% csrf_token %}{{ form.as_div }}<button type="submit" class="hunter-button hunter-primary">Calcular cenários</button></form>
+  </section>
+  <section class="hunter-panel">
+    <div class="hunter-panel-header"><div><h2>Cenários</h2><p>A simulação de imunidade zera o II e usa a alíquota de ICMS do perfil. Aplique a classificação fiscal da operação.</p></div></div>
+    {% if outcomes %}<div class="hunter-scenario-stack">{% for title, scenario in outcomes %}{% include "tcg_hunter/scenario.html" with currency=form.cleaned_data.currency %}{% endfor %}</div>{% else %}<div class="hunter-empty">Preencha os valores e selecione um perfil logístico para calcular.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

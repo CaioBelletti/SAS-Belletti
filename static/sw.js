@@ -1,4 +1,5 @@
 const CACHE_NOME = "belletti-v2";
+const CACHE_FEIRA = "belletti-pdv-feira-v1";
 const URLS_APP_SHELL = [
     "/static/css/app.css",
     "/static/icons/icon-192.png",
@@ -15,7 +16,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
     event.waitUntil(
         caches.keys().then((chaves) =>
-            Promise.all(chaves.filter((c) => c !== CACHE_NOME).map((c) => caches.delete(c)))
+            Promise.all(chaves.filter((c) => c !== CACHE_NOME && c !== CACHE_FEIRA).map((c) => caches.delete(c)))
         )
     );
     self.clients.claim();
@@ -26,6 +27,15 @@ self.addEventListener("activate", (event) => {
 // ficam desatualizados quando há internet.
 self.addEventListener("fetch", (event) => {
     if (event.request.method !== "GET") return;
+    const url = new URL(event.request.url);
+    if (url.origin === self.location.origin && url.pathname.startsWith("/pdv/api/")) return;
+    if (url.origin === self.location.origin && url.pathname === "/pdv/") {
+        event.respondWith(fetch(event.request).catch(async () => {
+            const cache = await caches.open(CACHE_FEIRA);
+            return await cache.match("/pdv/?feira=1") || await caches.match(event.request) || Response.error();
+        }));
+        return;
+    }
 
     event.respondWith(
         fetch(event.request)
@@ -34,7 +44,7 @@ self.addEventListener("fetch", (event) => {
                 caches.open(CACHE_NOME).then((cache) => cache.put(event.request, clone));
                 return resposta;
             })
-            .catch(() => caches.match(event.request))
+            .catch(async () => await caches.match(event.request) || Response.error())
     );
 });
 

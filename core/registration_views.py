@@ -1,22 +1,56 @@
 from django import forms
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import Http404
 from django.contrib import messages
 from django.views.decorators.http import require_http_methods
-from catalogo.models import Categoria, Produto
+from catalogo.models import Categoria, Produto, sugerir_preco_venda
 from vendas.models import Cliente
 from suprimentos.models import Fornecedor
 
 REGISTRY = {
     "clientes": (Cliente, "Clientes", "Cliente", ("nome","telefone","email","documento","data_nascimento","cep","logradouro","numero","complemento","bairro","cidade","uf")),
-    "produtos": (Produto, "Produtos", "Produto", ("sku","codigo_interno","codigo_barras","ean","nome","marca","categoria","subcategoria","fornecedor","tags","edicao","numero_colecao","idioma","raridade","foil","reverse_holo","promo","estado_conservacao","descricao","imagem","peso_gramas","comprimento_cm","largura_cm","altura_cm","grading_empresa","grading_nota","grading_certificado","preco_custo","custo_frete","custo_impostos","preco_venda","preco_minimo","preco_maximo","margem_desejada","estoque_minimo","estoque_maximo","localizacao","lote","validade","numero_serie","ativo")),
+    "produtos": (Produto, "Produtos", "Produto", ("sku","codigo_interno","codigo_barras","ean","nome","marca","categoria","subcategoria","fornecedor","tags","edicao","numero_colecao","idioma","raridade","foil","reverse_holo","promo","estado_conservacao","descricao","imagem","peso_gramas","comprimento_cm","largura_cm","altura_cm","grading_empresa","grading_nota","grading_certificado","preco_custo","custo_frete","custo_impostos","margem_desejada","preco_venda","preco_minimo","preco_maximo","estoque_minimo","estoque_maximo","localizacao","lote","validade","numero_serie","ativo")),
     "fornecedores": (Fornecedor, "Fornecedores", "Fornecedor", ("nome", "documento", "telefone", "email", "avaliacao", "observacoes")),
     "categorias": (Categoria, "Categorias", "Categoria", ("nome", "jogo_tcg")),
 }
+
+
+class ProdutoCadastroForm(forms.ModelForm):
+    class Meta:
+        localized_fields = (
+            "preco_custo", "custo_frete", "custo_impostos", "margem_desejada",
+            "preco_venda", "preco_minimo", "preco_maximo",
+        )
+
+    class Media:
+        js = ("js/margem_calculo.js",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in self.Meta.localized_fields:
+            self.fields[campo].widget.attrs["inputmode"] = "decimal"
+        self.fields["preco_venda"].required = False
+        self.fields["margem_desejada"].help_text = "O percentual é aplicado sobre a soma do custo, frete e impostos."
+
+    def clean(self):
+        dados = super().clean()
+        if "preco_venda" not in dados or dados["preco_venda"] is not None:
+            return dados
+        custos = [dados.get(campo) for campo in ("preco_custo", "custo_frete", "custo_impostos")]
+        sugestao = sugerir_preco_venda(sum(custos), dados.get("margem_desejada")) if None not in custos else None
+        if sugestao is None:
+            self.add_error("preco_venda", "Informe o preço de venda ou preencha os custos e um percentual maior que zero.")
+        else:
+            try:
+                dados["preco_venda"] = self.fields["preco_venda"].clean(sugestao)
+            except ValidationError as erro:
+                self.add_error("preco_venda", erro)
+        return dados
+
 
 def config(kind):
     if kind not in REGISTRY:
@@ -45,7 +79,8 @@ def registration_form(request, kind, pk=None):
     if not allowed(request.user,model,"view") or not allowed(request.user,model,"change" if pk is not None else "add"):
         raise PermissionDenied
     obj = get_object_or_404(model,pk=pk) if pk is not None else None
-    form_class = forms.modelform_factory(model,fields=fields)
+    form_base = ProdutoCadastroForm if kind == "produtos" else forms.ModelForm
+    form_class = forms.modelform_factory(model, fields=fields, form=form_base)
     form = form_class(request.POST if request.method == "POST" else None,files=request.FILES if request.method == "POST" else None,instance=obj)
     if request.method == "POST" and form.is_valid():
         form.save()

@@ -1,12 +1,11 @@
-from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
-from django.views.static import serve
 
 from core.backup_views import baixar_backup
 from core.pwa_views import sw_view
+from core.media_views import imagem_publica
 from cozinha import views as cozinha_views
 from seguranca import views as seguranca_views
 
@@ -14,9 +13,10 @@ admin.site.site_header = "Belletti Cards Universe"
 admin.site.site_title = "Belletti Cards Universe"
 admin.site.index_title = "Painel administrativo"
 
-from core import registration_views, operations_views
+from core import health_views, registration_views, operations_views, studio_views
 
 urlpatterns = [
+    path("healthz/", health_views.health, name="health"),
     path("financeiro/movimentacoes-caixa/", operations_views.screen, {"kind":"caixa"}, name="workspace_caixa"),
     path("crm/automacoes/", operations_views.screen, {"kind":"automacoes"}, name="workspace_automacoes"),
     path("financeiro/contas-a-pagar/", operations_views.screen, {"kind":"pagar"}, name="workspace_pagar"),
@@ -38,6 +38,9 @@ urlpatterns = [
     path("backup/", baixar_backup, name="backup"),
     path("relatorios/", include("relatorios.urls")),
     path("pdv/", include("vendas.urls")),
+    path("estudio/", studio_views.studio, name="belletti_studio"),
+    path("estudio/narracao/", studio_views.studio_narration, name="belletti_studio_narration"),
+    path("tcg-hunter/", include("tcg_hunter.urls")),
     path("suprimentos/", include("suprimentos.urls")),
     path("financeiro/", include("financeiro.urls")),
     path("catalogo/", include("catalogo.urls")),
@@ -95,7 +98,6 @@ urlpatterns = [
     ),
     re_path(
         r"^media/(?!backups_privados/)(?P<path>.*)$",
-        serve,
-        {"document_root": settings.MEDIA_ROOT},
+        imagem_publica,
     ),
 ]

@@ -1,0 +1,64 @@
+{% extends "tcg_hunter/base.html" %}
+{% block hunter_content %}
+<header class="hunter-hero">
+  <div><h1>Belletti TCG Hunter</h1><p>Compare ofertas de singles e lacrados e estime a margem de revenda no Brasil.</p></div>
+  {% if perms.tcg_hunter.add_item or perms.tcg_hunter.add_quote %}
+  <div class="hunter-actions">
+    {% if perms.tcg_hunter.add_quote %}<a class="hunter-button" href="{% url 'tcg_hunter:import_quotes' %}">Importar cotações</a>{% endif %}
+    {% if perms.tcg_hunter.add_item %}<a class="hunter-button hunter-primary" href="{% url 'tcg_hunter:add_item' %}">+ Monitorar item</a>{% endif %}
+  </div>
+  {% endif %}
+</header>
+<section class="hunter-metrics" aria-label="Resumo do monitoramento">
+  <article><span>Itens monitorados</span><strong>{{ watched }}</strong><small>{{ singles }} single{{ singles|pluralize }} · {{ sealed }} lacrado{{ sealed|pluralize }}</small></article>
+  <article><span>Oportunidades na meta</span><strong>{{ ranked }}</strong><small>Cenário com tributação</small></article>
+  <article><span>Maior lucro estimado</span><strong>{% if best %}R$ {{ best.regular.profit|floatformat:2 }}{% else %}—{% endif %}</strong><small>{% if best %}{{ best.item.name }}{% else %}Depende de ofertas e custos válidos{% endif %}</small></article>
+  <article><span>PTAX de venda · USD</span><strong>{% if fx.USD %}R$ {{ fx.USD.rate|floatformat:4 }}{% else %}—{% endif %}</strong><small>{% if fx.USD %}Fechamento de {{ fx.USD.quoted_at|date:"d/m/Y" }}{% else %}Aguardando fechamento do BCB{% endif %}</small></article>
+</section>
+<div class="hunter-board">
+  <section class="hunter-panel" aria-labelledby="hunter-list">
+    <div class="hunter-panel-header">
+      <div><h2 id="hunter-list">Ofertas e oportunidades</h2><p>Ordenadas pelo lucro estimado com tributação.</p></div>
+      <a class="hunter-export" href="{% url 'tcg_hunter:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Exportar CSV</a>
+    </div>
+    <form class="hunter-filters" method="get">
+      <div><label for="hunter-search">Buscar item</label><input id="hunter-search" name="q" value="{{ search }}" placeholder="Nome, edição ou código"></div>
+      <div><label for="hunter-kind">Tipo</label><select id="hunter-kind" name="tipo"><option value="">Todos</option><option value="single" {% if kind == 'single' %}selected{% endif %}>Singles</option><option value="sealed" {% if kind == 'sealed' %}selected{% endif %}>Lacrados</option></select></div>
+      <div><label for="hunter-status">Exibir</label><select id="hunter-status" name="status"><option value="">Todos os itens ativos</option><option value="ranking" {% if mode == 'ranking' %}selected{% endif %}>Oportunidades na meta</option><option value="pending" {% if mode == 'pending' %}selected{% endif %}>Com pendências</option><option value="below" {% if mode == 'below' %}selected{% endif %}>Abaixo da meta</option><option value="paused" {% if mode == 'paused' %}selected{% endif %}>Pausados</option></select></div>
+      <button class="hunter-button" type="submit">Filtrar</button>
+    </form>
+    {% if panel %}
+    <div class="hunter-table-wrap"><table class="hunter-table">
+      <thead><tr><th scope="col">Item</th><th scope="col">Internacional</th><th scope="col">LigaMagic</th><th scope="col">Lucro / margem</th></tr></thead>
+      <tbody>
+      {% for row in panel %}
+        <tr>
+          <td data-label="Item"><a class="hunter-item-name" href="{% url 'tcg_hunter:item' row.item.pk %}">{{ row.item.name }}</a><small>{{ row.item.get_kind_display }} · {{ row.item.variant }}</small></td>
+          <td data-label="Internacional">{% if row.foreign %}<a href="{{ row.foreign.url }}" target="_blank" rel="noopener noreferrer">{{ row.foreign.currency }} {{ row.foreign.value|floatformat:2 }}</a><small>{{ row.foreign.get_source_display }} · {{ row.foreign.observed_at|date:"d/m" }}{% if row.foreign_brl is not None %} · R$ {{ row.foreign_brl|floatformat:2 }}{% endif %}</small>{% else %}—{% endif %}</td>
+          <td data-label="LigaMagic">{% if row.sale %}<a href="{{ row.sale.url }}" target="_blank" rel="noopener noreferrer">R$ {{ row.sale.value|floatformat:2 }}</a><small>{{ row.sale.observed_at|date:"d/m H:i" }}{% if row.sale.basis == 'offer' and not row.checks.0.passed %} · Cotação vencida{% elif row.sale.basis == 'reference' %} · {{ row.sale.get_basis_display }}{% endif %}</small>{% else %}—{% endif %}</td>
+          <td data-label="Lucro / margem">{% if row.regular %}<strong class="{% if row.eligible %}hunter-good{% endif %}">R$ {{ row.regular.profit|floatformat:2 }}</strong><small>{{ row.regular.margin|floatformat:2 }}% sobre a revenda</small>{% endif %}{% if row.reason %}<small>{{ row.reason }}</small>{% else %}<span class="hunter-pill">Na meta</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="hunter-empty">{% if watched or mode == 'paused' %}Nenhum item corresponde aos filtros selecionados.{% else %}Adicione um item para acompanhar suas cotações.{% endif %}</div>{% endif %}
+    {% include "tcg_hunter/pagination.html" %}
+  </section>
+  <aside class="hunter-side">
+    <section class="hunter-panel">
+      <div class="hunter-panel-header"><h2>Fontes e câmbio</h2></div>
+      <ul class="hunter-list">
+        {% for name, row in fx.items %}<li><span>{{ name }} / BRL<small>{{ row.quoted_at|date:"d/m/Y" }}</small></span><strong>{{ row.rate|floatformat:5 }}</strong></li>{% endfor %}
+        {% for state in states %}<li><span>{{ state.source }}<small>{{ state.message }} · {{ state.last_attempt|date:"d/m H:i" }}</small></span><span class="hunter-indicator {% if state.failed %}hunter-warning{% endif %}" title="Último sucesso {{ state.last_success|date:'d/m H:i'|default:'pendente' }}">{% if state.failed %}Revisar{% else %}OK{% endif %}</span></li>{% endfor %}
+        <li><span>Feed LigaMagic<small>{% if liga_connected %}Configurado{% else %}Use cotação manual ou CSV autorizado{% endif %}</small></span></li>
+        <li><span>Agendamento<small>{% if not scheduler %}Desativado neste ambiente{% elif heartbeat %}Último ciclo {{ heartbeat.last_success|date:"d/m H:i" }}{% else %}Aguardando o primeiro ciclo{% endif %}</small></span>{% if scheduler and heartbeat_stale %}<span class="hunter-indicator hunter-warning">Atrasado</span>{% endif %}</li>
+      </ul>
+      {% if perms.tcg_hunter.run_sync and scheduler %}<form class="hunter-panel-footer" method="post" action="{% url 'tcg_hunter:sync' %}">{% csrf_token %}<button class="hunter-button" type="submit">Solicitar atualização</button></form>{% endif %}
+    </section>
+    <section class="hunter-panel">
+      <div class="hunter-panel-header"><h2>Alertas ativos</h2><a href="{% url 'tcg_hunter:alerts' %}">Ver todos</a></div>
+      <ul class="hunter-list">{% for alert in alerts %}<li><span><a href="{% url 'tcg_hunter:item' alert.item.pk %}">{{ alert.item.name }}</a><small>{{ alert.created_at|date:"d/m H:i" }}</small></span><strong class="hunter-good">R$ {{ alert.profit|floatformat:2 }}</strong></li>{% empty %}<li>Sem oportunidades na meta agora.</li>{% endfor %}</ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}
