@@ -25,3 +25,10 @@ Use o conector Metricool para verificar as marcas e confirmar o perfil do Instag
 Apresente a conta, a janela, o desempenho por vídeo e a comparação com peças semelhantes. Selecione uma hipótese verificável para o próximo conteúdo. Quando a abertura perde público cedo e o dado de retenção confirma isso, teste revelar o close de maior interesse antes. Quando o alcance é bom e há poucos contatos com origem conhecida, teste um CTA mais específico. Mude um elemento principal por vez e anote o que foi alterado.
 
 Informe os horários como sugestões quando o usuário pedir. Configure relatórios agendados somente quando o usuário solicitar uma frequência. Use dados disponíveis sob a conexão e o plano da marca. [Limites e requisitos do Metricool](https://help.metricool.com/mcp-limits-and-plan-requirements-h72jg)
+
+## Comparações que ajudam a edição
+
+- Para descoberta, compare alcance e compartilhamentos por mil contas alcançadas no mesmo Reel, quando o alcance for positivo. Para utilidade, use salvamentos por mil contas alcançadas, com a mesma definição e período. Some interações para relatórios quando fizer sentido e trate a soma do alcance por vídeo como exposições por peça, pois a mesma conta pode aparecer em vários Reels.
+- Para identificar onde editar, use retenção, tempo médio e taxa após três segundos quando disponíveis. Compare também duração e curva por trecho. Uma média pode permanecer estável apesar de uma mudança importante no início ou no final.
+- Em um teste de compra de coleções, mantenha corpo e CTA equivalentes e compare uma primeira imagem baseada em produto com uma baseada em pergunta. Para conteúdo educativo, teste resultado primeiro contra cartas primeiro e observe retenção e salvamentos.
+- Guarde um registro com Reel, data, formato, duração, gancho, CTA, condição do teste, dados e próximo passo. Quando faltar ponto comparável, deixe a conclusão em aberto.

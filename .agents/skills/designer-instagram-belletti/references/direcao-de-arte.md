@@ -21,3 +21,17 @@ Use tipografia de boa leitura em tela pequena. Dê mais peso ao gancho ou ao CTA
 - Reproduza o MP4 completo. Confira orientação, resolução e duração, começo imediato, sincronismo, picos de áudio, sombras e altas luzes em diferentes planos. Faça uma leitura sem som e revise nomes, acentos e ação final.
 
 Na revisão de “Tem Pokémon guardado?”, a dublagem ficou intacta. A melhoria veio da correção por tomada, da troca de um plano com reflexo forte, do close de abertura e da animação que reforçou o Direct. Use esse princípio quando a imagem precisar de mais presença e a fala já estiver aprovada.
+
+## Composição por objetivo
+
+| Objetivo | Hierarquia sugerida | Controle |
+| --- | --- | --- |
+| Compra de coleções | Close real → pergunta curta → prova → Direct | Deixe o produto e o atendimento críveis |
+| Dica do Combeiro | Nome do quadro → cartas e etapa → resultado | Use símbolos oficiais para manas e teste se as cartas continuam legíveis |
+| Produto premium | Objeto e textura → identificação → ação | Fundo e efeito apoiam a cor real da peça |
+| Carrossel didático | Título por slide → exemplo → síntese acionável | Preserve alinhamento, ritmo e repetição entre páginas |
+| Story com enquete | Pergunta em área central → alternativas → ação | Reserve espaço para o sticker e os controles |
+
+Na capa, confira tanto o recorte central quanto a exibição vertical. Para texto pequeno, prefira contraste forte, sombra ou fundo adequado. Faça um teste reduzido em tamanho de celular e mantenha acentos, números e nomes claros. Trabalhe com duas famílias tipográficas no máximo como ponto de partida. Quando bastar uma família com pesos distintos, mantenha o sistema mais simples.
+
+Consulte [Tipografia pesquisável e combinações](biblioteca.md) e os [presets nativos do Estúdio](../presets/texto-estudio.json).

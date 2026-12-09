@@ -1,0 +1,150 @@
+{
+  "formato": "parametros-estudio-belletti/v1",
+  "observacao": "Valores normalizados para copiar aos controles de texto. Configure o intervalo na timeline.",
+  "presets": [
+    {
+      "id": "abertura-pergunta", "nome": "Gancho pergunta",
+      "camada": {"kind":"title","style":"impact","motion":"pop","x":0.46,"y":0.265,"size":0.104,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "TEM POKÉMON GUARDADO?",
+      "uso": "Primeira frase curta sobre um close reconhecível."
+    },
+    {
+      "id": "abertura-resultado", "nome": "Gancho resultado",
+      "camada": {"kind":"title","style":"impact","motion":"slide","x":0.46,"y":0.252,"size":0.095,"color":"#d8f7ff","accent":"#ffd174"},
+      "exemplo": "A MESA FICA ASSIM",
+      "uso": "Mostre a consequência do combo no mesmo plano."
+    },
+    {
+      "id": "abertura-folha", "nome": "Rótulo de colecionismo",
+      "camada": {"kind":"title","style":"plain","motion":"fade","x":0.46,"y":0.205,"size":0.049,"color":"#d4f6ff","accent":"#ffd174"},
+      "exemplo": "Bastidores da avaliação",
+      "uso": "Apoio curto acima de uma abertura já visível."
+    },
+    {
+      "id": "abertura-nostalgia", "nome": "Gancho editorial",
+      "camada": {"kind":"title","style":"editorial","motion":"fade","x":0.46,"y":0.26,"size":0.099,"color":"#fff2dd","accent":"#ffd174"},
+      "exemplo": "Você ainda guarda?",
+      "uso": "Em histórias com foco na memória."
+    },
+    {
+      "id": "nome-single", "nome": "Nome de single",
+      "camada": {"kind":"title","style":"plain","motion":"slide","x":0.46,"y":0.285,"size":0.065,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "Pikachu ex",
+      "uso": "Identificação breve em espaço livre na foto."
+    },
+    {
+      "id": "nome-combo", "nome": "Nome do episódio",
+      "camada": {"kind":"title","style":"impact","motion":"fade","x":0.46,"y":0.26,"size":0.083,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "DICA DO COMBEIRO",
+      "uso": "Abra sobre uma carta ou consequência."
+    },
+    {
+      "id": "combo-primeiro-passo", "nome": "Ação do combo",
+      "camada": {"kind":"title","style":"plain","motion":"slide","x":0.46,"y":0.245,"size":0.064,"color":"#c9f5ff","accent":"#ffd174"},
+      "exemplo": "Primeiro, entre com a carta",
+      "uso": "Apresente uma ação por camada."
+    },
+    {
+      "id": "combo-alerta", "nome": "Condição importante",
+      "camada": {"kind":"title","style":"impact","motion":"pop","x":0.46,"y":0.29,"size":0.072,"color":"#ffd174","accent":"#ffd174"},
+      "exemplo": "ATENÇÃO À ORDEM",
+      "uso": "Use em etapa que modifica o resultado."
+    },
+    {
+      "id": "combo-resultado", "nome": "Resultado confirmado",
+      "camada": {"kind":"title","style":"impact","motion":"pop","x":0.46,"y":0.304,"size":0.091,"color":"#ffd174","accent":"#ffd174"},
+      "exemplo": "O GATILHO RESOLVE",
+      "uso": "Entrada curta com pausa para observar a mesa."
+    },
+    {
+      "id": "carta-detalhe", "nome": "Detalhe visual",
+      "camada": {"kind":"title","style":"plain","motion":"none","x":0.46,"y":0.575,"size":0.053,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "Detalhe do acabamento",
+      "uso": "Rótulo estável próximo à informação."
+    },
+    {
+      "id": "produto-lacrado", "nome": "Produto lacrado",
+      "camada": {"kind":"title","style":"impact","motion":"slide","x":0.46,"y":0.251,"size":0.087,"color":"#d8f7ff","accent":"#ffd174"},
+      "exemplo": "POR DENTRO DA CAIXA",
+      "uso": "Use no take aberto anterior à revelação."
+    },
+    {
+      "id": "serie-dica", "nome": "Identificador da série",
+      "camada": {"kind":"title","style":"plain","motion":"none","x":0.45,"y":0.2,"size":0.043,"color":"#9ae8ff","accent":"#ffd174"},
+      "exemplo": "Dica do Combeiro",
+      "uso": "Marca discreta de quadro em área livre."
+    },
+    {
+      "id": "comparativo", "nome": "Comparação",
+      "camada": {"kind":"title","style":"impact","motion":"fade","x":0.46,"y":0.286,"size":0.08,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "NORMAL OU FOIL?",
+      "uso": "Antes de mostrar dois itens comparáveis."
+    },
+    {
+      "id": "legenda-limpa", "nome": "Legenda limpa",
+      "camada": {"kind":"caption","style":"plain","motion":"none","x":0.46,"y":0.62,"size":0.05,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "A gente avalia a coleção.",
+      "uso": "Priorize leitura estável em celular."
+    },
+    {
+      "id": "legenda-ritmada", "nome": "Legenda com palavra em foco",
+      "camada": {"kind":"caption","style":"karaoke","motion":"none","x":0.46,"y":0.62,"size":0.049,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "Mande fotos da coleção.",
+      "uso": "Revise no tempo real da fala e divida por sentido."
+    },
+    {
+      "id": "legenda-fria", "nome": "Legenda com acento ciano",
+      "camada": {"kind":"caption","style":"karaoke","motion":"none","x":0.46,"y":0.617,"size":0.047,"color":"#fffdf7","accent":"#8de8f8"},
+      "exemplo": "Agora observe a ordem.",
+      "uso": "Usar no máximo um acento de palavra por camada."
+    },
+    {
+      "id": "legenda-densa", "nome": "Legenda de explicação",
+      "camada": {"kind":"caption","style":"plain","motion":"none","x":0.46,"y":0.607,"size":0.047,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "O efeito acontece ao resolver.",
+      "uso": "Organize em uma ou duas linhas de sentido."
+    },
+    {
+      "id": "legenda-respiro", "nome": "Legenda para take estável",
+      "camada": {"kind":"caption","style":"plain","motion":"fade","x":0.46,"y":0.601,"size":0.057,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "Cada carta tem uma história.",
+      "uso": "Entrada suave quando a leitura não for urgente."
+    },
+    {
+      "id": "cta-fotos", "nome": "CTA para avaliar",
+      "camada": {"kind":"title","style":"impact","motion":"slide","x":0.44,"y":0.527,"size":0.084,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "MANDE FOTOS",
+      "uso": "Combine com destino apenas se o complemento for necessário."
+    },
+    {
+      "id": "cta-direct", "nome": "Destino do CTA",
+      "camada": {"kind":"title","style":"impact","motion":"pop","x":0.44,"y":0.59,"size":0.076,"color":"#ffd174","accent":"#ffd174"},
+      "exemplo": "NO DIRECT",
+      "uso": "Alinhe com o verbo e preserve tempo para leitura."
+    },
+    {
+      "id": "cta-salvar", "nome": "CTA para série educativa",
+      "camada": {"kind":"title","style":"plain","motion":"fade","x":0.46,"y":0.555,"size":0.072,"color":"#d8f7ff","accent":"#ffd174"},
+      "exemplo": "Salve para testar na mesa",
+      "uso": "Depois da demonstração completa."
+    },
+    {
+      "id": "cta-enquete", "nome": "CTA para comparação",
+      "camada": {"kind":"title","style":"plain","motion":"slide","x":0.46,"y":0.55,"size":0.072,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "Qual versão você prefere?",
+      "uso": "Mostre as duas opções antes da pergunta."
+    },
+    {
+      "id": "evento-titulo", "nome": "Evento principal",
+      "camada": {"kind":"title","style":"impact","motion":"pop","x":0.46,"y":0.26,"size":0.092,"color":"#fffdf7","accent":"#ffd174"},
+      "exemplo": "BELLETTI NA FEIRA",
+      "uso": "Sobre take com contexto espacial real."
+    },
+    {
+      "id": "evento-servico", "nome": "Informação de serviço",
+      "camada": {"kind":"title","style":"plain","motion":"none","x":0.46,"y":0.55,"size":0.057,"color":"#d4f6ff","accent":"#ffd174"},
+      "exemplo": "Confira data e local na legenda",
+      "uso": "Só quando os dados estiverem confirmados e acessíveis."
+    }
+  ]
+}

@@ -1,28 +1,29 @@
 ---
 name: designer-instagram-belletti
-description: Cria, edita e revisa Reels, capas, carrosséis e Stories para o Instagram da Belletti Cards Universe, com direção de arte para TCG, ritmo, edição no Estúdio Belletti e análise de métricas reais. Use para conteúdo de Pokémon e Magic, Dica do Combeiro, loja, coleções, feiras, diagnóstico criativo e testes de conteúdo no Instagram. Use outra skill para anúncios, publicação ou gestão de campanhas.
+description: Planeja, cria, edita, revisa e analisa Reels, capas, carrosséis e Stories para o Instagram da Belletti Cards Universe. Use para direção de arte, retenção, edição no Estúdio Belletti, efeitos, animações, fontes, curadoria visual, conteúdo Pokémon e Magic, Dica do Combeiro, compra de coleções, feiras e métricas de conteúdo orgânico. Inclui catálogos pesquisáveis. Use outra skill para gerir anúncios ou campanhas.
 ---
 
 # Designer de Instagram da Belletti
 
-## Defina a peça
+## Escolha a rota
 
-- Extraia do pedido o objetivo, o público, os materiais disponíveis, a ação esperada e as decisões já aprovadas. Aproveite o contexto da conversa e escolha os detalhes criativos reversíveis.
-- Escolha uma mensagem principal e um CTA compatível com ela. Para compra de coleções, convide a enviar fotos no Direct. Para Dica do Combeiro, mostre a combinação em termos que iniciantes entendam e confira as regras das cartas. Use a sexta-feira como dia editorial do quadro quando o pedido for planejar a semana.
-- Confira os arquivos originais e identifique as cenas nítidas, os movimentos aproveitáveis, o áudio útil e o que já foi aprovado. Reuse a dublagem aprovada em revisões visuais.
-- Quando o pedido exigir referências ou uma direção visual ainda aberta, pesquise exemplos públicos. Registre de onde veio cada técnica escolhida e aplique a técnica ao material da Belletti com identidade própria.
-- Confirme alegações de preço, condição, raridade, estoque e regras de jogo quando forem essenciais. Use o que se pode demonstrar pelo material ou por uma fonte confiável.
+| Pedido | Abra primeiro |
+| --- | --- |
+| Reel novo ou vídeo com baixa retenção | [Retenção e narrativa](references/retencao-e-narrativa.md) e [Formatos da loja](references/formatos-loja.md) |
+| Cor, áudio, legendas, exportação ou revisão | [Pós-produção e controle de qualidade](references/pos-producao.md) |
+| Capa, carrossel, Stories, identidade ou fontes | [Direção de arte e acabamento](references/direcao-de-arte.md) |
+| Referências, efeitos ou tipografia | [Como usar a biblioteca](references/biblioteca.md) |
+| Comparar desempenho, planejar testes ou ler Insights | [Métricas e testes criativos](references/metricas-instagram.md) |
 
-## Crie e finalize
+Leia só as referências pertinentes. Use a biblioteca da skill como ponto de partida e pesquise exemplos atuais quando o pedido pedir pesquisa ou quando a atualização mudar a decisão.
 
-1. Monte o roteiro em abertura, desenvolvimento e chamada final. Abra com um plano forte e uma promessa que o próprio vídeo consiga cumprir.
-2. Leia [Direção de arte e acabamento](references/direcao-de-arte.md) ao montar, editar ou revisar uma peça. Use o Estúdio Belletti para montar e exportar Reels quando estiver disponível. Se outra ferramenta for necessária em alguma etapa, registre qual etapa e por quê.
-3. Se houver revisão, traduza o feedback em mudanças visíveis e mantenha as decisões já aprovadas. Compare as versões em momentos equivalentes. Guarde a nova exportação com outra versão quando houver um arquivo entregue anteriormente.
-4. Revise início, planos claros e escuros, mudanças de ritmo, legendas, pronúncias, volume e CTA. Confirme que o arquivo reproduz até o fim e que as informações principais sobrevivem à interface do Instagram e à visualização sem som.
-5. Entregue o arquivo final e o link de acesso verificado. Se foram solicitados, entregue também capa, texto da publicação ou roteiro. Trate a entrega, a publicação e o impulsionamento como ações distintas. Publique, agende ou impulsione somente quando o usuário autorizar a ação.
+## Processo criativo
 
-## Aprenda com o desempenho
+1. **Defina o objetivo.** Identifique o público, a mensagem, o material de prova e a ação que o conteúdo precisa gerar. Preserve as preferências e decisões aprovadas. Faça escolhas criativas reversíveis dentro do escopo.
+2. **Encontre o momento forte.** Assista aos brutos e marque começo, fim, foco, movimento, áudio, reflexo e pontos de corte. Para uma peça nova, proponha duas aberturas no planejamento e escolha a mais promissora para o pedido. Compare técnicas de referências diferentes e componha uma direção própria para a Belletti.
+3. **Construa a peça.** Faça a promessa, mostre a prova e entregue um CTA compatível. Use uma mudança de quadro, som ou texto quando acrescentar significado. Confira edição, idioma, condição, regras de jogo, preço e estoque quando essas informações aparecerem. Use a sexta-feira como referência editorial da Dica do Combeiro quando planejar o quadro.
+4. **Edite no Estúdio Belletti quando disponível.** Consulte a tabela de capacidade em [Pós-produção](references/pos-producao.md). Integre material previamente tratado para recursos que exigirem outra ferramenta. Use os [presets de texto](presets/texto-estudio.json) como parâmetros compatíveis com o editor. Preserve a voz aprovada em revisões visuais e ajuste o ritmo sobre a fala existente.
+5. **Revise e entregue.** Compare os planos e o MP4 final, incluindo a leitura sem som e o CTA com a interface do Instagram. Entregue o arquivo utilizável, apresente as decisões relevantes e verifique o link. Gere capa, copy e desdobramentos quando solicitados. Publique, agende ou impulsione somente mediante autorização do usuário para a ação.
+6. **Aprenda com o resultado quando houver dados.** Confirme a conta e a janela. Compare peças semelhantes e proponha o próximo teste com uma variável principal. Use métricas reais e indique campos indisponíveis.
 
-- Leia [Métricas e testes criativos](references/metricas-instagram.md) quando o pedido envolver acompanhamento, diagnóstico ou escolha do próximo teste.
-- Consulte primeiro o Instagram conectado ao Metricool e confirme a marca e o perfil. Quando o conector indicar que falta autorização, forneça o link oficial de conexão. Quando houver dados disponíveis, registre a fonte, o período e a idade das peças.
-- Conclua a análise com uma hipótese concreta e uma mudança para testar. Use comparações observadas na conta da Belletti como referência para as próximas peças.
+Para feedback de uma peça existente, comece pelas falhas observadas e demonstre a melhora em momentos equivalentes da nova exportação. Se a cor, a música ou a voz já foram aprovadas, preserve a decisão correspondente.
