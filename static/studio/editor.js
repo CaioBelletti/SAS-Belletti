@@ -2,13 +2,23 @@ const root = document.querySelector("#reel-studio");
 const byId = id => document.getElementById(id);
 
 async function startStudio() {
-    const [model, renderer] = await Promise.all([import(root.dataset.model), import(root.dataset.renderer)]);
+    const [model, renderer, collectionAd] = await Promise.all([
+        import(root.dataset.model), import(root.dataset.renderer), import(root.dataset.collectionAd),
+    ]);
     const store = await model.openStudioStorage(root.dataset.user);
+    const brand = new Image();
+    brand.src = root.dataset.brand;
+    const studioArtwork = Promise.allSettled([
+        brand.decode(), document.fonts.load('800 32px "Belletti Barlow"'),
+        document.fonts.load('800 32px "Belletti DM"'),
+    ]);
     const canvas = byId("preview-canvas");
     const frame = byId("frame");
     const inspector = byId("inspector-content");
     const projectSelect = byId("project-select");
     const mediaInput = byId("media-input");
+    const replaceInput = byId("replace-visual-input");
+    const adDialog = byId("collection-ad-dialog");
     const overlayBox = byId("selection-box");
     const tracks = byId("tracks");
     const types = {visuals: "Imagem / vídeo", titles: "Título", captions: "Legenda", audio: "Áudio"};
@@ -32,6 +42,7 @@ async function startStudio() {
     let exporting = null;
     let downloadUrl;
     let lastVisualId = null;
+    let replaceTarget;
     const audioPreviews = new Map();
 
     function showNotice(message) {
@@ -49,6 +60,7 @@ async function startStudio() {
         projectSelect.disabled = value;
         byId("new-project").disabled = value;
         byId("import-media").disabled = value;
+        byId("open-collection-ad").disabled = value;
         byId("open-combeiro").disabled = value;
         updateControls();
     }
@@ -200,6 +212,7 @@ async function startStudio() {
             future.length = 0;
             selection = null;
             cursor = 0;
+            await studioArtwork;
             const loaded = await Promise.allSettled(project.assets.map(async (info) => {
                 const file = await store.get(info.id);
                 assets.set(info.id, await loadAsset(file, info));
@@ -288,6 +301,57 @@ async function startStudio() {
         }
     }
 
+    async function readAdVisual(file, photoOnly = false) {
+        if (!file?.size || file.size > model.MAX_FILE_BYTES) {
+            throw new Error("Escolha um arquivo com até 200 MB.");
+        }
+        const kind = mediaKind(file);
+        if (kind === "audio" || (photoOnly && kind !== "image")) {
+            throw new Error(photoOnly ? "Escolha uma foto JPG ou PNG para a sobreposição." : "Escolha uma foto ou um vídeo.");
+        }
+        const asset = await loadAsset(file);
+        if (asset.duration >= .1) return asset;
+        URL.revokeObjectURL(asset.url);
+        throw new Error("Escolha um vídeo com pelo menos 0,1 segundo.");
+    }
+
+    function chooseReplacement(target) {
+        replaceTarget = {projectId: project.id, target};
+        replaceInput.accept = target === "detail" ? "image/*" : "image/*,video/*,.mov,.mp4,.webm";
+        replaceInput.click();
+    }
+
+    async function replaceMedia(file, target) {
+        if (busy || exporting) return;
+        const clip = project.visuals.find(item => item.id === target);
+        if (!clip && (target !== "detail" || !project.collectionAd)) return;
+        if (project.assets.length >= model.MAX_ASSETS) throw new Error("O projeto atingiu o limite de 64 arquivos.");
+        setBusy(true);
+        stopPlayback();
+        let asset;
+        try {
+            asset = await readAdVisual(file, target === "detail");
+            await store.put(asset.id, file);
+        } catch (error) {
+            if (asset) URL.revokeObjectURL(asset.url);
+            throw error;
+        } finally {
+            setBusy(false);
+        }
+        assets.set(asset.id, asset);
+        const {id, kind, name, duration} = asset;
+        update(() => {
+            project.assets.push({id, kind, name, duration});
+            if (clip) collectionAd.replaceShot(model, project, clip, asset);
+            else {
+                project.collectionAd.detail = id;
+                const proof = model.visualRanges(project).find(range => range.clip.collectionScene === "proof");
+                if (proof) cursor = Math.min(proof.start + .5, (proof.start + proof.end) / 2);
+            }
+        });
+        showNotice("");
+    }
+
     function button(label, action, {className = "", title = "", disabled = false} = {}) {
         const element = document.createElement("button");
         element.type = "button";
@@ -344,7 +408,10 @@ async function startStudio() {
         caption.textContent = label;
         const input = document.createElement(choices ? "select" : type === "textarea" ? "textarea" : "input");
         if (input.tagName === "INPUT") input.type = type;
-        if (choices) for (const [name, text] of choices) input.add(new Option(text, name));
+        if (choices) {
+            input.setAttribute("aria-label", label);
+            for (const [name, text] of choices) input.add(new Option(text, name));
+        }
         if (key) input.dataset.field = key;
         if (type === "checkbox") input.checked = value;
         else input.value = value;
@@ -387,8 +454,8 @@ async function startStudio() {
         return row;
     }
 
-    function number(label, item, key, min, max, step = .01, scale = 1) {
-        return field(label, model.time(item[key] * scale), {
+    function number(label, item, key, min, max, step = .01, scale = 1, defaultValue = item[key]) {
+        return field(label, model.time((item[key] ?? defaultValue) * scale), {
             type: "number", min, max, step, key,
             onChange: value => update(() => {
                 const change = () => { item[key] = model.time(model.clamp(value, min, max) / scale); };
@@ -437,6 +504,12 @@ async function startStudio() {
                 field("Nome do projeto", project.title, {onChange: value => update(() => { project.title = value.trim() || "Novo Reel"; })}),
                 color("Fundo do quadro", project, "background"),
             );
+            if (project.collectionAd) {
+                inspector.append(button("Escolher foto sobreposta", () => chooseReplacement("detail")));
+                if (project.collectionAd.detail) {
+                    inspector.append(button("Remover foto sobreposta", () => update(() => { project.collectionAd.detail = null; })));
+                }
+            }
             const paragraph = document.createElement("p");
             paragraph.className = "inspector-help";
             paragraph.textContent = "Selecione um clipe na linha do tempo para editar. Os rascunhos e a mídia são salvos neste navegador.";
@@ -452,6 +525,7 @@ async function startStudio() {
                 fields(number("Horizontal (%)", item, "x", 5, 95, 1, 100), number("Vertical (%)", item, "y", 5, 95, 1, 100)),
                 fields(number("Tamanho (%)", item, "size", 2, 17, .5, 100), color("Cor do texto", item, "color")),
                 menu("Estilo", item, "style", [["impact", "Impacto"], ["editorial", "Editorial"], ["karaoke", "Karaokê"], ["plain", "Limpo"]]),
+                field("Fonte", item.font ?? "auto", {choices: collectionAd.AD_FONTS, onChange: value => update(() => { item.font = value; })}),
                 menu("Entrada", item, "motion", [["none", "Sem animação"], ["pop", "Impacto"], ["slide", "Deslizar"], ["fade", "Aparecer"]]),
             );
             if (item.style === "karaoke") inspector.append(color("Destaque da palavra", item, "accent"));
@@ -484,8 +558,16 @@ async function startStudio() {
                     menu("Enquadramento", item, "fit", [["cover", "Preencher"], ["contain", "Mostrar inteiro"]]),
                     fields(number("Posição X (%)", item, "x", -100, 100, 1, 100), number("Posição Y (%)", item, "y", -100, 100, 1, 100)),
                     fields(number("Zoom (%)", item, "zoom", 25, 300, 1, 100),
-                        menu("Movimento", item, "motion", [["none", "Fixo"], ["zoom", "Aproximação suave"]])),
+                        menu("Movimento", item, "motion", [["none", "Fixo"], ["zoom", "Aproximação suave"],
+                            ...(item.collectionScene ? [["collection", "Movimento do modelo"]] : [])])),
                 );
+                if (!item.combeiro) {
+                    inspector.append(button("Trocar mídia do clipe", () => chooseReplacement(item.id)),
+                        fields(number("Luz (%)", item, "brightness", 50, 150, 1, 100, 1),
+                            number("Contraste (%)", item, "contrast", 50, 150, 1, 100, 1)),
+                        number("Saturação (%)", item, "saturation", 0, 200, 1, 100, 1),
+                    );
+                }
             } else {
                 const clipLength = model.time(item.out - item.in);
                 inspector.append(
@@ -595,6 +677,7 @@ async function startStudio() {
         byId("export-srt").disabled = !project.captions.some(cue => cue.text.trim());
         byId("play").disabled = !model.editDuration(project);
         byId("play").textContent = playing ? "Pausar" : "Reproduzir";
+        byId("open-collection-ad").disabled = busy || Boolean(exporting);
     }
 
     function renderWorkspace(renderFields = true) {
@@ -666,7 +749,7 @@ async function startStudio() {
         const range = model.activeVisual(project, timestamp);
         const asset = range && assets.get(range.clip.asset);
         const source = asset && (asset.kind === "image" || asset.element.readyState >= 2) ? asset.element : null;
-        boxes = renderer.drawFrame(canvas, project, timestamp, range?.clip, source, timestamp - (range?.start ?? 0), assets);
+        boxes = renderer.drawFrame(canvas, project, timestamp, range?.clip, source, timestamp - (range?.start ?? 0), assets, brand);
         const selectionBounds = boxes.find(box => box.id === selection?.id);
         overlayBox.hidden = !selectionBounds || playing;
         if (selectionBounds) {
@@ -747,6 +830,15 @@ async function startStudio() {
             const next = {...clip, id: crypto.randomUUID(), in: split};
             clip.out = split;
             project.visuals.splice(project.visuals.indexOf(clip) + 1, 0, next);
+            if (clip.collectionScene) {
+                for (const title of project.titles.filter(item => item.scene === clip.id && item.end > cursor)) {
+                    if (title.start >= cursor) title.scene = next.id;
+                    else if (title.end - cursor >= .04 && cursor - title.start >= .04) {
+                        project.titles.push({...title, id: crypto.randomUUID(), scene: next.id, start: cursor, motion: "none"});
+                        title.end = cursor;
+                    }
+                }
+            }
             selection = {type: "visuals", id: next.id};
         });
     }
@@ -786,7 +878,7 @@ async function startStudio() {
         dialog.showModal();
         try {
             const blob = await renderer.exportReel({
-                project: structuredClone(project), model, assets, engineUrl: root.dataset.mediaEngine,
+                project: structuredClone(project), model, assets, brand, engineUrl: root.dataset.mediaEngine,
                 aacUrl: root.dataset.aacEngine, signal: exporting.signal,
                 progress(value, message) {
                     bar.value = value;
@@ -836,6 +928,14 @@ async function startStudio() {
         const files = Array.from(mediaInput.files);
         mediaInput.value = "";
         void importFiles(files).catch(handleFailure);
+    });
+    replaceInput.addEventListener("change", () => {
+        const file = replaceInput.files[0];
+        replaceInput.value = "";
+        if (file && replaceTarget?.projectId === project.id) {
+            void replaceMedia(file, replaceTarget.target).catch(handleFailure);
+        }
+        replaceTarget = null;
     });
     const dropTarget = byId("import-media");
     dropTarget.addEventListener("dragover", event => {
@@ -956,6 +1056,58 @@ async function startStudio() {
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden && project) void flushSave().catch(() => {});
+    });
+
+    byId("open-collection-ad").addEventListener("click", () => {
+        stopPlayback();
+        byId("collection-ad-status").textContent = "";
+        adDialog.showModal();
+    });
+    byId("collection-ad-close").addEventListener("click", () => adDialog.close());
+    adDialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+    adDialog.querySelector("form").addEventListener("submit", async event => {
+        event.preventDefault();
+        if (busy || exporting) return;
+        const status = byId("collection-ad-status");
+        const submit = byId("collection-ad-build");
+        const close = byId("collection-ad-close");
+        const media = collectionAd.SCENES.map(scene => byId(`ad-shot-${scene.id}`).files[0]);
+        const texts = collectionAd.SCENES.map(scene => byId(`ad-text-${scene.id}`).value.trim());
+        if (!media.some(Boolean) || texts.some(text => !text)) {
+            status.textContent = "Adicione pelo menos uma mídia e preencha o texto das três cenas.";
+            return;
+        }
+        const options = {name: byId("collection-ad-name").value, font: byId("collection-ad-font").value, texts};
+        const detailFile = byId("ad-detail-photo").files[0];
+        setBusy(true);
+        submit.disabled = close.disabled = true;
+        status.textContent = "Preparando a mídia…";
+        const staging = [];
+        try {
+            const load = async (file, photoOnly = false) => {
+                if (!file) return null;
+                const asset = await readAdVisual(file, photoOnly);
+                staging.push(asset);
+                return asset;
+            };
+            const shots = [];
+            for (const file of media) shots.push(await load(file));
+            const detail = await load(detailFile, true);
+            await flushSave();
+            const created = collectionAd.createCollectionAd(model, {...options, shots, detail});
+            const saved = await store.create(created, staging.map(asset => [asset.id, asset.file]));
+            projects.push(saved);
+            await loadProject(saved.id);
+            adDialog.close();
+            event.target.reset();
+        } catch (error) {
+            status.textContent = error?.name === "QuotaExceededError"
+                ? "O armazenamento deste navegador está cheio." : error.message;
+        } finally {
+            for (const asset of staging) URL.revokeObjectURL(asset.url);
+            submit.disabled = close.disabled = false;
+            setBusy(false);
+        }
     });
 
     const combeiroButton = byId("open-combeiro");

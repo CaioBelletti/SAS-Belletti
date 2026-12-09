@@ -18,6 +18,8 @@
       data-renderer="{% static 'studio/render.js' %}"
       data-media-engine="{% static 'studio/vendor/mediabunny-1.66.5.js' %}"
       data-narration="{% url 'belletti_studio_narration' %}"
+      data-brand="{% static 'images/logo-completo.png' %}"
+      data-collection-ad="{% static 'studio/collection-ad.js' %}"
       data-combeiro="{% static 'studio/combeiro-project.js' %}"
       data-aac-engine="{% static 'studio/vendor/aac-encoder-1.66.5.js' %}">
     <header class="workspace-bar">
@@ -51,6 +53,11 @@
                 <span id="media-count" class="small mono">0 arquivos</span>
             </div>
             <div class="panel-scroll library-content">
+                <button type="button" id="open-collection-ad" class="ad-template">
+                    <strong>Compramos Coleções</strong>
+                    <span>Montar anúncio em três cenas</span>
+                </button>
+                <input id="replace-visual-input" type="file" accept="image/*,video/*,.mov,.mp4,.webm" hidden>
                 <button type="button" id="import-media" class="import-target">
                     <span class="import-symbol" aria-hidden="true">+</span>
                     <strong>Importar arquivos</strong>
@@ -140,6 +147,49 @@
             <input id="seek" type="range" min="0" max="0" step="0.01" value="0">
         </div>
     </section>
+
+    <dialog id="collection-ad-dialog" class="episode-dialog collection-ad-dialog" aria-labelledby="collection-ad-heading">
+        <form>
+            <h2 id="collection-ad-heading">Compramos Coleções</h2>
+            <p class="inspector-help">Adicione pelo menos uma imagem ou vídeo. As cenas sem arquivo reutilizam a primeira mídia escolhida.</p>
+            <div class="episode-fields">
+                <label><span>Nome do projeto</span><input id="collection-ad-name" maxlength="70" value="Compramos Coleções"></label>
+                <label><span>Fonte dos títulos</span><select id="collection-ad-font">
+                    <option value="barlow">Barlow Condensed</option>
+                    <option value="dm">DM Sans</option>
+                    <option value="auto">Padrão do Estúdio</option>
+                </select></label>
+            </div>
+            <div class="ad-scenes">
+                <fieldset class="episode-scene">
+                    <legend>Abertura</legend>
+                    <label><span>Mídia da abertura</span><input id="ad-shot-hook" type="file" accept="image/*,video/*,.mov,.mp4,.webm"></label>
+                    <label><span>Texto da abertura</span><textarea id="ad-text-hook" rows="2" maxlength="180" required>Tem cartas de Pokémon
+guardadas?</textarea></label>
+                </fieldset>
+                <fieldset class="episode-scene">
+                    <legend>Coleção</legend>
+                    <label><span>Mídia da coleção</span><input id="ad-shot-proof" type="file" accept="image/*,video/*,.mov,.mp4,.webm"></label>
+                    <label><span>Texto da coleção</span><textarea id="ad-text-proof" rows="2" maxlength="180" required>Avaliamos e compramos
+coleções</textarea></label>
+                </fieldset>
+                <fieldset class="episode-scene">
+                    <legend>Chamada final</legend>
+                    <label><span>Mídia da chamada final</span><input id="ad-shot-contact" type="file" accept="image/*,video/*,.mov,.mp4,.webm"></label>
+                    <label><span>Texto da chamada final</span><textarea id="ad-text-contact" rows="2" maxlength="180" required>Mande fotos
+no Direct</textarea></label>
+                </fieldset>
+            </div>
+            <label><span>Foto sobreposta na cena da coleção (opcional)</span><input id="ad-detail-photo" type="file" accept="image/*"></label>
+            <div class="ad-dialog-footer">
+                <p id="collection-ad-status" class="inspector-help" role="status" aria-live="polite"></p>
+                <div class="episode-actions">
+                    <button id="collection-ad-close" type="button">Fechar</button>
+                    <button id="collection-ad-build" class="primary" type="submit">Montar anúncio</button>
+                </div>
+            </div>
+        </form>
+    </dialog>
 
     <dialog id="combeiro-dialog" class="episode-dialog" aria-labelledby="combeiro-heading">
         <form>

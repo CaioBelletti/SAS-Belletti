@@ -1,4 +1,5 @@
 import {drawCombeiro} from "./combeiro-render.js";
+import {adMotion, drawAdFurniture} from "./collection-ad.js";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -35,11 +36,13 @@ function wraps(ctx, text, limit) {
 const textLayouts = new WeakMap();
 
 function textLayout(ctx, layer) {
-    const key = [layer.text, layer.style, layer.sentenceCase, layer.limit, layer.size].join("\0");
+    const key = [layer.text, layer.style, layer.font, layer.sentenceCase, layer.limit, layer.size].join("\0");
     const known = textLayouts.get(layer);
     if (known?.key === key) return known;
     const serif = layer.style === "editorial";
-    const font = serif ? "italic 700 Georgia, serif" : "800 system-ui, sans-serif";
+    const font = layer.font === "barlow" ? '800 "Belletti Barlow", sans-serif'
+        : layer.font === "dm" ? '800 "Belletti DM", sans-serif'
+            : serif ? "italic 700 Georgia, serif" : "800 system-ui, sans-serif";
     const limit = WIDTH * (layer.limit ?? .82);
     let size = WIDTH * layer.size;
     const text = layer.style === "plain" || layer.sentenceCase || serif ? layer.text : layer.text.toLocaleUpperCase("pt-BR");
@@ -92,7 +95,22 @@ function overlay(ctx, layer, timestamp) {
     ctx.globalAlpha = layer.motion === "none" ? 1 : smooth;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    if (layer.glass) {
+    if (layer.adPlate) {
+        const left = -width / 2 - 41;
+        const top = -height / 2 - 22;
+        ctx.beginPath();
+        ctx.roundRect(left, top, width + 82, height + 44, 34);
+        const light = ctx.createLinearGradient(left, top, -left, -top);
+        light.addColorStop(0, "#101d31eb");
+        light.addColorStop(1, "#254057cf");
+        ctx.fillStyle = light;
+        ctx.fill();
+        ctx.strokeStyle = "#a6deed70";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = layer.adPlate === "proof" ? "#8ee9fa" : layer.accent;
+        ctx.fillRect(left + 13, top + 19, 5, height + 6);
+    } else if (layer.glass) {
         ctx.beginPath();
         ctx.roundRect(-width / 2 - 30, -height / 2 - 15, width + 60, height + 30, 24);
         ctx.fillStyle = "#15172bc9";
@@ -134,19 +152,29 @@ function drawVisual(ctx, visual, source, elapsed) {
     if (!sw || !sh) return;
     const scale = visual.fit === "contain" ? Math.min(WIDTH / sw, HEIGHT / sh) : Math.max(WIDTH / sw, HEIGHT / sh);
     const progress = Math.max(0, Math.min(1, elapsed / (visual.out - visual.in)));
-    const motion = visual.motion === "zoom" ? (1 + .11 * progress) : 1;
+    const motion = visual.motion === "zoom" ? (1 + .11 * progress)
+        : visual.motion === "collection" ? adMotion(visual.collectionScene, progress) : 1;
     const w = sw * scale * visual.zoom * motion;
     const h = sh * scale * visual.zoom * motion;
+    ctx.save();
+    const {brightness = 1, contrast = 1, saturation = 1} = visual;
+    if ("filter" in ctx && (brightness !== 1 || contrast !== 1 || saturation !== 1)) {
+        ctx.filter = `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`;
+    }
     ctx.drawImage(source, (WIDTH - w) / 2 + visual.x * WIDTH, (HEIGHT - h) / 2 + visual.y * HEIGHT, w, h);
+    ctx.restore();
 }
 
-export function drawFrame(canvas, project, timestamp, visual, source, elapsed = 0, assets) {
+export function drawFrame(canvas, project, timestamp, visual, source, elapsed = 0, assets, brand) {
     const ctx = canvas.getContext("2d", {alpha: false});
     ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     ctx.fillStyle = project.background;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     if (visual?.combeiro && source) drawCombeiro(ctx, project, visual, source, elapsed, timestamp, assets);
     else if (visual && source) drawVisual(ctx, visual, source, elapsed);
+    if (visual?.collectionScene && project.collectionAd) {
+        drawAdFurniture(ctx, assets, brand, visual, project.collectionAd.detail, elapsed);
+    }
     return visibleLayers(project, timestamp).map(layer => overlay(ctx, layer, timestamp));
 }
 
@@ -215,7 +243,7 @@ async function mixAudio(media, length, ranges, project, getMedia, model, signal)
     return buffer;
 }
 
-export async function exportReel({project, model, assets, engineUrl, aacUrl, signal, progress}) {
+export async function exportReel({project, model, assets, brand, engineUrl, aacUrl, signal, progress}) {
     const media = await import(engineUrl);
     const fps = model.FPS;
     if (!(await media.canEncodeVideo("avc", {width: WIDTH, height: HEIGHT, bitrate: 6500000}))) {
@@ -297,7 +325,7 @@ export async function exportReel({project, model, assets, engineUrl, aacUrl, sig
                     const stamp = frame / fps;
                     const source = pictures ? (await pictures.next()).value?.canvas : asset.element;
                     if (!source) throw new Error(`Não foi possível ler um quadro de “${asset.name}”.`);
-                    drawFrame(canvas, project, stamp, clip, source, stamp - start, assets);
+                    drawFrame(canvas, project, stamp, clip, source, stamp - start, assets, brand);
                     await writeFrame(stamp);
                 }
             } finally {

@@ -248,3 +248,46 @@ dialog progress { width: 100%; accent-color: var(--accent); }
     .episode-fields { grid-template-columns: 1fr; }
     .workspace-actions { flex-wrap: wrap; }
 }
+
+@font-face {
+    font-family: "Belletti Barlow";
+    src: url("./fonts/BarlowCondensed-ExtraBold.ttf") format("truetype");
+    font-weight: 800;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Belletti DM";
+    src: url("./fonts/DM-Sans.ttf") format("truetype");
+    font-weight: 100 1000;
+    font-display: swap;
+}
+button.ad-template {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 9px;
+    text-align: left;
+    background: linear-gradient(115deg, #233047, #242237);
+    border-color: #465367;
+}
+.ad-template strong { color: #ffe1a8; }
+.ad-template span { color: #d7dcea; font-size: 12px; }
+.ad-scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ad-scenes fieldset { min-width: 0; margin: 0; }
+.ad-scenes legend { padding-inline: 4px; color: var(--gold); font-weight: 700; }
+.collection-ad-dialog input[type=file] { min-width: 0; font-size: 12px; }
+.ad-dialog-footer {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    display: grid;
+    gap: 6px;
+    padding: 8px 0 3px;
+    background: #211b2a;
+}
+.ad-dialog-footer p:empty { display: none; }
+@media (max-width: 670px) {
+    .ad-scenes { grid-template-columns: 1fr; }
+    .ad-template { grid-column: 1 / -1; }
+}

@@ -86,7 +86,7 @@ export function minimumVisualDuration(project, clip) {
 }
 
 export function editVisuals(project, change) {
-    if (!project.combeiro) {
+    if (!project.combeiro && !project.collectionAd) {
         change();
         return;
     }
@@ -106,7 +106,9 @@ export function editVisuals(project, change) {
             if (type !== "audio") {
                 const followsEnd = type === "titles" && Math.abs(item.end - old.end) < .012;
                 const end = followsEnd ? next.end : item.end + delta;
-                item.end = time(Math.max(item.start + .04, Math.min(LIMIT_SECONDS, end)));
+                const limit = project.collectionAd ? next.end : LIMIT_SECONDS;
+                if (project.collectionAd) item.start = time(Math.min(item.start, limit - .04));
+                item.end = time(Math.max(item.start + .04, Math.min(limit, end)));
             }
         }
     }

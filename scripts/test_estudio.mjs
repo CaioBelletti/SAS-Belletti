@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {editVisuals, linkCombeiroTracks, minimumVisualDuration, visualRanges} from "../static/studio/project.js";
+import * as model from "../static/studio/project.js";
+import {createCollectionAd, replaceShot} from "../static/studio/collection-ad.js";
 
 function pilot() {
     return {
@@ -44,4 +46,35 @@ test("removing a scene removes its own tracks while preserving independent media
     assert.deepEqual(project.audio.map(x => [x.id, x.start]), [["b", 0], ["music", 0]]);
     assert.deepEqual(project.captions.map(x => x.id), ["cb"]);
     assert.deepEqual(project.titles.map(x => x.id), ["overlay"]);
+});
+
+test("the collection ad reuses missing shots while keeping titles individually editable", () => {
+    const video = {id: "take", name: "coleção.mp4", kind: "video", duration: 12};
+    const detail = {id: "detail", name: "carta.jpg", kind: "image", duration: 3};
+    const project = createCollectionAd(model, {
+        name: "Anúncio", shots: [video, null, null], detail, font: "dm", texts: ["Guarda cartas?", "Avaliamos", "No Direct"],
+    });
+    assert.equal(project.assets.length, 2);
+    assert.equal(project.collectionAd.detail, "detail");
+    assert.deepEqual(project.visuals.map(clip => clip.collectionScene), ["hook", "proof", "contact"]);
+    assert.deepEqual(project.visuals.map(clip => clip.in), [0, 3.85, 8.7]);
+    assert.deepEqual(project.titles.map(item => [item.text, item.font]), [
+        ["Guarda cartas?", "dm"], ["Avaliamos", "dm"], ["No Direct", "dm"],
+    ]);
+    assert.deepEqual(project.titles.map(item => item.scene), project.visuals.map(clip => clip.id));
+});
+
+test("replacing an ad clip with shorter media retains its look and retimes linked titles", () => {
+    const image = {id: "photo", name: "cartas.jpg", kind: "image", duration: 3};
+    const project = createCollectionAd(model, {
+        name: "", shots: [image], font: "barlow", texts: ["Abertura", "Coleção", "Direct"],
+    });
+    const proof = project.visuals[1];
+    proof.brightness = 1.25;
+    project.titles[1].start = 4.2;
+    replaceShot(model, project, proof, {id: "quick", kind: "video", duration: .9});
+    assert.deepEqual([proof.asset, proof.out, proof.brightness], ["quick", .9, 1.25]);
+    assert.deepEqual(project.titles.map(t => [t.start, t.end]), [[0, 3], [3.86, 3.9], [3.9, 7.2]]);
+    editVisuals(project, () => { project.visuals.splice(1, 1); });
+    assert.deepEqual(project.titles.map(t => t.text), ["Abertura", "Direct"]);
 });
