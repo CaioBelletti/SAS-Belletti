@@ -1,18 +1,20 @@
+import {drawProduct3D} from "./product-3d.js";
+
 const backgrounds = {quiet: "Fundo discreto", glass: "Fundo com vidro", neon: "Fundo luminoso"};
 const subjects = {cards: "Cartas animadas em sequência", focus: "Mídia em destaque"};
 const paces = {gentle: "Movimento suave", dynamic: "Movimento dinâmico"};
+const cameras = {orbit: "Câmera em órbita", push: "Câmera em aproximação", lift: "Câmera em elevação"};
 
 const swatches = {
     azul: "#69d6fa", dourado: "#ffca79", roxo: "#b7a1ff",
     verde: "#80e4be", rosa: "#ff9bb1", laranja: "#ffb276",
 };
 
-export function reviseScene(instruction, current) {
+export function reviseScene(instruction, current, preferredMode) {
     const words = instruction.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
-    if (/\b3d\b/.test(words)) {
-        throw new Error("Esta ferramenta revisa cenas 2D. Escolha ajustes de fundo, cor, ritmo ou cartas animadas.");
-    }
-    const next = {...(current ?? {background: "glass", subject: "focus", pace: "gentle", accent: swatches.azul})};
+    const requested = words.match(/\b(?:2d|3d)\b/g)?.at(-1);
+    const mode = requested ?? preferredMode ?? current?.mode ?? "2d";
+    const next = {...(current ?? {background: "glass", subject: "focus", pace: "gentle", accent: swatches.azul}), mode};
     const color = words.match(/#[0-9a-f]{6}\b/)?.[0] ?? swatches[words.match(/\b(?:azul|dourado|roxo|verde|rosa|laranja)\b/)?.[0]];
     const options = [
         [/\b(vidro|glass|glassmorphism|glassphormis)\b/, "background", "glass"],
@@ -23,25 +25,38 @@ export function reviseScene(instruction, current) {
         [/\b(?:suave|pausad[oa]|calm[oa]|lent[oa])s?\b/, "pace", "gentle"],
         [/\b(?:(?:dinamic[oa]|energetic[oa]|rapid[oa])s?|agil|ageis)\b/, "pace", "dynamic"],
     ];
-    let recognized = /\b(2d|vetorial)\b/.test(words) || Boolean(color);
+    let recognized = Boolean(requested || color || (current && mode !== (current.mode ?? "2d"))) || /\bvetorial\b/.test(words);
+    if (mode === "3d") {
+        next.camera = current?.camera ?? "orbit";
+        options.push(
+            [/\b(orbit\w*|gir\w*|meia volta)\b/, "camera", "orbit"],
+            [/\b(aproxim\w*|zoom)\b/, "camera", "push"],
+            [/\b(elev\w*|sub[aei]\w*|revel\w*|de cima)\b/, "camera", "lift"],
+        );
+    } else {
+        delete next.camera;
+    }
     for (const [pattern, key, value] of options) {
         if (!pattern.test(words)) continue;
         next[key] = value;
         recognized = true;
     }
     if (!recognized) {
-        throw new Error("Descreva uma mudança de fundo, cor, ritmo ou animação das cartas.");
+        throw new Error("Descreva uma mudança de fundo, cor, ritmo, câmera ou animação das cartas.");
     }
     if (color) next.accent = color;
-    if (current && Object.keys(next).every(key => next[key] === current[key])) {
+    if (current && Object.keys(next).every(key => next[key] === (key === "mode" ? current.mode ?? "2d" : current[key]))) {
         throw new Error("A cena já usa esses ajustes. Peça outra mudança para comparar.");
     }
     return next;
 }
 
-export function describeScene({background, subject, pace, accent}) {
-    return [backgrounds[background], subjects[subject], paces[pace], `Destaque ${accent}`].join(" · ");
+export function describeScene({mode, background, subject, pace, accent, camera}) {
+    return [mode === "3d" ? "3D" : "2D", cameras[camera], backgrounds[background],
+        subjects[subject], paces[pace], `Destaque ${accent}`].filter(Boolean).join(" · ");
 }
+
+export const sceneCheckpoints = duration => [.14, .50, .88].map(fraction => duration * fraction);
 
 export function applySceneRevision(clip, design) {
     clip.previousSceneRevision = clip.sceneRevision ?? null;
@@ -108,6 +123,10 @@ function drawCard(ctx, x, y, angle, progress, accent, direction) {
 
 export function drawSceneRevision(ctx, design, source, elapsed, duration, visual) {
     drawBackdrop(ctx, design, elapsed);
+    if (design.mode === "3d") {
+        drawProduct3D(ctx, design, source, elapsed, duration, visual);
+        return;
+    }
     const tempo = design.pace === "dynamic" ? .72 : 1;
     const span = Math.min(1, duration / 1.8) * tempo;
     if (design.subject === "cards") {

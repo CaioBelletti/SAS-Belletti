@@ -3,7 +3,7 @@ import test from "node:test";
 import {editVisuals, linkCombeiroTracks, minimumVisualDuration, visualRanges} from "../static/studio/project.js";
 import * as model from "../static/studio/project.js";
 import {createCollectionAd, replaceShot} from "../static/studio/collection-ad.js";
-import {applySceneRevision, reviseScene} from "../static/studio/scene-revision.js";
+import {applySceneRevision, describeScene, reviseScene, sceneCheckpoints} from "../static/studio/scene-revision.js";
 
 function pilot() {
     return {
@@ -86,7 +86,7 @@ test("a visual revision preserves media, timing, narration, captions and other s
     const scene = project.visuals[0];
     const design = reviseScene("Anime as cartas separadamente com fundo discreto e dourado");
     applySceneRevision(scene, design);
-    assert.deepEqual(design, {background: "quiet", subject: "cards", pace: "gentle", accent: "#ffca79"});
+    assert.deepEqual(design, {background: "quiet", subject: "cards", pace: "gentle", accent: "#ffca79", mode: "2d"});
     const next = reviseScene("Use movimentos mais dinâmicos", scene.sceneRevision);
     assert.deepEqual(next, {...design, pace: "dynamic"});
     applySceneRevision(scene, next);
@@ -98,9 +98,20 @@ test("a visual revision preserves media, timing, narration, captions and other s
 
 test("visual revisions reject unsupported instructions and distinguish quiet from neon", () => {
     assert.throws(() => reviseScene("Troque a locução"), /fundo, cor, ritmo/);
-    assert.throws(() => reviseScene("Renderize as cartas em 3D"), /cenas 2D/);
     const clean = reviseScene("Fundo discreto sem neon e sem cartas");
     assert.equal(clean.background, "quiet");
     assert.equal(clean.subject, "focus");
     assert.throws(() => reviseScene("Fundo discreto", clean), /já usa/);
+});
+
+test("the 3D treatment is editable, preserves the earlier design and has three preview times", () => {
+    const old = {background: "quiet", subject: "cards", pace: "gentle", accent: "#ffca79"};
+    const first = reviseScene("Refaça em 3D com uma órbita", old);
+    assert.deepEqual(first, {...old, mode: "3d", camera: "orbit"});
+    const lift = reviseScene("Eleve a câmera", first);
+    assert.deepEqual(lift, {...first, camera: "lift"});
+    assert.match(describeScene(lift), /Câmera em elevação/);
+    const flat = reviseScene("Volte para 2D", lift);
+    assert.deepEqual(flat, {...old, mode: "2d"});
+    assert.deepEqual(sceneCheckpoints(5).map(model.time), [.7, 2.5, 4.4]);
 });

@@ -296,6 +296,7 @@ button.ad-template {
 .scene-review-frames canvas[aria-busy=true] { opacity: .65; }
 .scene-review-transport { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 10px; }
 .scene-review-transport input { width: 100%; accent-color: var(--accent); }
+.scene-review-checkpoints { display: flex; flex-wrap: wrap; gap: 6px; }
 .scene-review-dialog p:empty { display: none; }
 @media (max-width: 670px) {
     .ad-scenes { grid-template-columns: 1fr; }

@@ -193,11 +193,14 @@ no Direct</textarea></label>
 
     <dialog id="scene-review-dialog" class="episode-dialog scene-review-dialog" aria-labelledby="scene-review-heading">
         <form>
-            <h2 id="scene-review-heading">Revisar animação 2D</h2>
+            <h2 id="scene-review-heading">Revisar animação</h2>
+            <label><span>Tipo de animação</span>
+                <select><option value="2d">Composição 2D</option><option value="3d">Produto em 3D</option></select>
+            </label>
             <label><span>O que você quer mudar nesta cena?</span>
                 <textarea rows="2" maxlength="300" required placeholder="Anime as cartas em sequência e deixe o fundo mais discreto."></textarea>
             </label>
-            <p class="inspector-help">Peça mudanças de fundo, cor, ritmo ou movimento das cartas. A revisão usa a mídia desta cena e preserva a duração, a narração, a trilha e as legendas.</p>
+            <p class="inspector-help">Peça mudanças de fundo, cor, ritmo ou movimento das cartas. No 3D, você também pode pedir órbita, aproximação ou elevação da câmera. A revisão preserva a duração, a narração, a trilha e as legendas.</p>
             <div class="scene-review-frames">
                 <figure><figcaption>Versão atual</figcaption><canvas width="270" height="480" aria-label="Versão atual da cena"></canvas></figure>
                 <figure data-comparison hidden><figcaption>Proposta</figcaption><canvas width="270" height="480" aria-label="Proposta de revisão da cena"></canvas></figure>
@@ -205,6 +208,11 @@ no Direct</textarea></label>
             <div class="scene-review-transport">
                 <button type="button" data-play>Reproduzir</button>
                 <label><span>Posição nas duas versões</span><input type="range" min="0" max="0" step=".01" value="0"></label>
+            </div>
+            <div data-checkpoints class="scene-review-checkpoints" role="group" aria-label="Quadros de teste" hidden>
+                <button type="button">Ver entrada</button>
+                <button type="button">Ver meio da cena</button>
+                <button type="button">Ver quadro final</button>
             </div>
             <p class="inspector-help" role="status" aria-live="polite"></p>
             <div class="episode-actions">

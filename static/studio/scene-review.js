@@ -1,8 +1,9 @@
-import {applySceneRevision, describeScene, reviseScene} from "./scene-revision.js";
+import {applySceneRevision, describeScene, reviseScene, sceneCheckpoints} from "./scene-revision.js";
 
 export function setupSceneReview(dialog, model, renderer, apply) {
     const form = dialog.querySelector("form");
     const instruction = dialog.querySelector("textarea");
+    const mode = dialog.querySelector("select");
     const status = dialog.querySelector("[role=status]");
     const [before, after] = dialog.querySelectorAll("canvas");
     const comparison = dialog.querySelector("[data-comparison]");
@@ -10,6 +11,7 @@ export function setupSceneReview(dialog, model, renderer, apply) {
     const play = dialog.querySelector("[data-play]");
     const accept = dialog.querySelector("[data-accept]");
     const previous = dialog.querySelector("[data-previous]");
+    const checkpoints = dialog.querySelector("[data-checkpoints]");
     let scene, candidate, source, sourceKind, frame, start;
 
     function paint() {
@@ -52,6 +54,7 @@ export function setupSceneReview(dialog, model, renderer, apply) {
         after.setAttribute("aria-busy", "true");
         status.textContent = label;
         comparison.hidden = false;
+        checkpoints.hidden = false;
         accept.disabled = false;
         move(Math.min(.46, Number(seek.max) / 2));
     }
@@ -76,10 +79,17 @@ export function setupSceneReview(dialog, model, renderer, apply) {
         stop();
         move(seek.value);
     });
+    for (const [index, button] of Array.from(checkpoints.querySelectorAll("button")).entries()) {
+        button.addEventListener("click", () => {
+            stop();
+            move(sceneCheckpoints(Number(seek.max))[index]);
+        });
+    }
     form.addEventListener("submit", event => {
         event.preventDefault();
         try {
-            const next = reviseScene(instruction.value, scene.clip.sceneRevision);
+            const next = reviseScene(instruction.value, scene.clip.sceneRevision, mode.value);
+            mode.value = next.mode;
             propose(next, describeScene(next));
         } catch (error) {
             stop();
@@ -87,6 +97,7 @@ export function setupSceneReview(dialog, model, renderer, apply) {
             status.textContent = error.message;
             accept.disabled = true;
             comparison.hidden = true;
+            checkpoints.hidden = true;
         }
     });
     previous.addEventListener("click", () => propose(scene.clip.previousSceneRevision, "Versão anterior da cena."));
@@ -121,9 +132,11 @@ export function setupSceneReview(dialog, model, renderer, apply) {
             source.src = asset.url;
         }
         form.reset();
+        mode.value = clip.sceneRevision?.mode ?? "2d";
         candidate = undefined;
         status.textContent = "";
         comparison.hidden = true;
+        checkpoints.hidden = true;
         accept.disabled = true;
         previous.hidden = clip.previousSceneRevision === undefined;
         seek.max = model.time(range.end - range.start);

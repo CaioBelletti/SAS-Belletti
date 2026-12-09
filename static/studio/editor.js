@@ -571,7 +571,7 @@ async function startStudio() {
                 );
                 if (!item.combeiro) {
                     const loadedAsset = assets.get(item.asset);
-                    if (loadedAsset) inspector.append(button("Revisar animação 2D", () => {
+                    if (loadedAsset) inspector.append(button("Revisar animação", () => {
                         stopPlayback();
                         openSceneReview({project, clip: item, asset: loadedAsset, assets, brand});
                     }));
