@@ -3,6 +3,7 @@ import test from "node:test";
 import {editVisuals, linkCombeiroTracks, minimumVisualDuration, visualRanges} from "../static/studio/project.js";
 import * as model from "../static/studio/project.js";
 import {createCollectionAd, replaceShot} from "../static/studio/collection-ad.js";
+import {applySceneRevision, reviseScene} from "../static/studio/scene-revision.js";
 
 function pilot() {
     return {
@@ -77,4 +78,29 @@ test("replacing an ad clip with shorter media retains its look and retimes linke
     assert.deepEqual(project.titles.map(t => [t.start, t.end]), [[0, 3], [3.86, 3.9], [3.9, 7.2]]);
     editVisuals(project, () => { project.visuals.splice(1, 1); });
     assert.deepEqual(project.titles.map(t => t.text), ["Abertura", "Direct"]);
+});
+
+test("a visual revision preserves media, timing, narration, captions and other scenes", () => {
+    const project = pilot();
+    const original = structuredClone(project);
+    const scene = project.visuals[0];
+    const design = reviseScene("Anime as cartas separadamente com fundo discreto e dourado");
+    applySceneRevision(scene, design);
+    assert.deepEqual(design, {background: "quiet", subject: "cards", pace: "gentle", accent: "#ffca79"});
+    const next = reviseScene("Use movimentos mais dinâmicos", scene.sceneRevision);
+    assert.deepEqual(next, {...design, pace: "dynamic"});
+    applySceneRevision(scene, next);
+    assert.deepEqual(scene.previousSceneRevision, design);
+    assert.deepEqual(visualRanges(project).map(({start, end}) => [start, end]), [[0, 5], [5, 8]]);
+    const {sceneRevision, previousSceneRevision, ...unchanged} = scene;
+    assert.deepEqual({...project, visuals: [unchanged, project.visuals[1]]}, original);
+});
+
+test("visual revisions reject unsupported instructions and distinguish quiet from neon", () => {
+    assert.throws(() => reviseScene("Troque a locução"), /fundo, cor, ritmo/);
+    assert.throws(() => reviseScene("Renderize as cartas em 3D"), /cenas 2D/);
+    const clean = reviseScene("Fundo discreto sem neon e sem cartas");
+    assert.equal(clean.background, "quiet");
+    assert.equal(clean.subject, "focus");
+    assert.throws(() => reviseScene("Fundo discreto", clean), /já usa/);
 });

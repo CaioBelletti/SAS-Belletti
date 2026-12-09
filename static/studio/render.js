@@ -1,5 +1,6 @@
 import {drawCombeiro} from "./combeiro-render.js";
 import {adMotion, drawAdFurniture} from "./collection-ad.js";
+import {drawSceneRevision} from "./scene-revision.js";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -170,10 +171,12 @@ export function drawFrame(canvas, project, timestamp, visual, source, elapsed = 
     ctx.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     ctx.fillStyle = project.background;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    if (visual?.combeiro && source) drawCombeiro(ctx, project, visual, source, elapsed, timestamp, assets);
+    if (visual?.sceneRevision) {
+        drawSceneRevision(ctx, visual.sceneRevision, source, elapsed, visual.out - visual.in, visual);
+    } else if (visual?.combeiro && source) drawCombeiro(ctx, project, visual, source, elapsed, timestamp, assets);
     else if (visual && source) drawVisual(ctx, visual, source, elapsed);
     if (visual?.collectionScene && project.collectionAd) {
-        drawAdFurniture(ctx, assets, brand, visual, project.collectionAd.detail, elapsed);
+        drawAdFurniture(ctx, assets, brand, visual, project.collectionAd.detail, elapsed, Boolean(visual.sceneRevision));
     }
     return visibleLayers(project, timestamp).map(layer => overlay(ctx, layer, timestamp));
 }

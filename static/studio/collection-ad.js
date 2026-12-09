@@ -58,15 +58,16 @@ export function adMotion(scene, progress) {
     return 1.055 - .055 * eased;
 }
 
-export function drawAdFurniture(ctx, assets, brand, visual, detailId, elapsed) {
+export function drawAdFurniture(ctx, assets, brand, visual, detailId, elapsed, revised = false) {
     if (brand?.naturalWidth) {
         const h = 92;
         const w = h * brand.naturalWidth / brand.naturalHeight;
+        const top = revised ? 140 : 266;
         ctx.beginPath();
-        ctx.roundRect(105, 266, w + 29, h + 20, 24);
+        ctx.roundRect(105, top, w + 29, h + 20, 24);
         ctx.fillStyle = "#0e1c2da8";
         ctx.fill();
-        ctx.drawImage(brand, 119, 276, w, h);
+        ctx.drawImage(brand, 119, top + 10, w, h);
     }
     const detail = visual.collectionScene === "proof" && assets?.get(detailId)?.element;
     if (!detail?.naturalWidth) return;
@@ -74,10 +75,10 @@ export function drawAdFurniture(ctx, assets, brand, visual, detailId, elapsed) {
     if (!entry) return;
     ctx.save();
     ctx.globalAlpha = entry;
-    ctx.translate(713 + (1 - entry) * 102, 881);
+    ctx.translate((revised ? 824 : 713) + (1 - entry) * 102, revised ? 1080 : 881);
     ctx.rotate((7 * (1 - entry) - 3) * Math.PI / 180);
-    const w = 272;
-    const h = 362;
+    const w = revised ? 178 : 272;
+    const h = revised ? 236 : 362;
     ctx.beginPath();
     ctx.roundRect(-w / 2, -h / 2, w, h, 23);
     ctx.strokeStyle = "#b8e8fa";

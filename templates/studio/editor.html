@@ -191,6 +191,31 @@ no Direct</textarea></label>
         </form>
     </dialog>
 
+    <dialog id="scene-review-dialog" class="episode-dialog scene-review-dialog" aria-labelledby="scene-review-heading">
+        <form>
+            <h2 id="scene-review-heading">Revisar animação 2D</h2>
+            <label><span>O que você quer mudar nesta cena?</span>
+                <textarea rows="2" maxlength="300" required placeholder="Anime as cartas em sequência e deixe o fundo mais discreto."></textarea>
+            </label>
+            <p class="inspector-help">Peça mudanças de fundo, cor, ritmo ou movimento das cartas. A revisão usa a mídia desta cena e preserva a duração, a narração, a trilha e as legendas.</p>
+            <div class="scene-review-frames">
+                <figure><figcaption>Versão atual</figcaption><canvas width="270" height="480" aria-label="Versão atual da cena"></canvas></figure>
+                <figure data-comparison hidden><figcaption>Proposta</figcaption><canvas width="270" height="480" aria-label="Proposta de revisão da cena"></canvas></figure>
+            </div>
+            <div class="scene-review-transport">
+                <button type="button" data-play>Reproduzir</button>
+                <label><span>Posição nas duas versões</span><input type="range" min="0" max="0" step=".01" value="0"></label>
+            </div>
+            <p class="inspector-help" role="status" aria-live="polite"></p>
+            <div class="episode-actions">
+                <button type="button" data-close>Fechar</button>
+                <button type="button" data-previous hidden>Comparar versão anterior</button>
+                <button type="submit">Gerar prévia</button>
+                <button type="button" data-accept class="primary" disabled>Usar proposta</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="combeiro-dialog" class="episode-dialog" aria-labelledby="combeiro-heading">
         <form>
             {% csrf_token %}

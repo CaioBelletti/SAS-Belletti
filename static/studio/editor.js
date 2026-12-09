@@ -1,3 +1,5 @@
+import {setupSceneReview} from "./scene-review.js";
+
 const root = document.querySelector("#reel-studio");
 const byId = id => document.getElementById(id);
 
@@ -19,6 +21,7 @@ async function startStudio() {
     const mediaInput = byId("media-input");
     const replaceInput = byId("replace-visual-input");
     const adDialog = byId("collection-ad-dialog");
+    const reviewDialog = byId("scene-review-dialog");
     const overlayBox = byId("selection-box");
     const tracks = byId("tracks");
     const types = {visuals: "Imagem / vídeo", titles: "Título", captions: "Legenda", audio: "Áudio"};
@@ -44,6 +47,11 @@ async function startStudio() {
     let lastVisualId = null;
     let replaceTarget;
     const audioPreviews = new Map();
+    const openSceneReview = setupSceneReview(reviewDialog, model, renderer, (projectId, clipId, apply) => {
+        if (project.id !== projectId) return;
+        const clip = project.visuals.find(item => item.id === clipId);
+        if (clip) update(() => apply(clip));
+    });
 
     function showNotice(message) {
         const notice = byId("notice");
@@ -562,6 +570,11 @@ async function startStudio() {
                             ...(item.collectionScene ? [["collection", "Movimento do modelo"]] : [])])),
                 );
                 if (!item.combeiro) {
+                    const loadedAsset = assets.get(item.asset);
+                    if (loadedAsset) inspector.append(button("Revisar animação 2D", () => {
+                        stopPlayback();
+                        openSceneReview({project, clip: item, asset: loadedAsset, assets, brand});
+                    }));
                     inspector.append(button("Trocar mídia do clipe", () => chooseReplacement(item.id)),
                         fields(number("Luz (%)", item, "brightness", 50, 150, 1, 100, 1),
                             number("Contraste (%)", item, "contrast", 50, 150, 1, 100, 1)),
@@ -1039,7 +1052,7 @@ async function startStudio() {
     frame.addEventListener("pointerup", endDrag);
     frame.addEventListener("pointercancel", endDrag);
     document.addEventListener("keydown", event => {
-        if (!project || exporting || busy || event.target.closest?.("input,textarea,select")) return;
+        if (!project || exporting || busy || reviewDialog.open || event.target.closest?.("input,textarea,select")) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
             event.preventDefault();
             if (event.shiftKey) goHistory(future, history);
