@@ -5,6 +5,7 @@ db.sqlite3
 staticfiles/
 venv/
 .venv/
+.venv-ecc-video/
 backups/
 media/
 .vscode/
