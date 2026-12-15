@@ -5,7 +5,7 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.test import TestCase
 from django.urls import reverse
 
-from catalogo.models import Categoria, Produto
+from catalogo.models import Categoria, MovimentacaoEstoque, Produto
 
 class WorkspaceTests(TestCase):
     def test_authenticated_dashboard_shell(self):
@@ -22,6 +22,45 @@ class WorkspaceTests(TestCase):
         from relatorios.widgets_registry import IDS_PADRAO, SECOES_WIDGETS, montar_lista_widgets
         self.assertEqual(set(IDS_PADRAO), set(SECOES_WIDGETS))
         self.assertTrue(all(w["secoes"] for w in montar_lista_widgets(None)))
+
+    def test_dashboard_values_all_stock_using_registered_unit_cost(self):
+        admin = get_user_model().objects.create_superuser(username="estoque_admin")
+        self.client.force_login(admin)
+        categoria = Categoria.objects.create(nome="Estoque")
+        booster = Produto.objects.create(
+            nome="Booster Reinado Delta", sku="BOOSTER-RD", categoria=categoria,
+            preco_custo=Decimal("7.50"), preco_venda=Decimal("13.90"),
+        )
+        inativo = Produto.objects.create(
+            nome="Saldo de produto inativo", sku="INATIVO", categoria=categoria, ativo=False,
+            preco_custo=Decimal("10.00"), custo_frete=Decimal("1.25"),
+            custo_impostos=Decimal("0.25"), preco_venda=Decimal("20.00"),
+        )
+        sem_custo = Produto.objects.create(
+            nome="Sem custo", sku="SEM-CUSTO", categoria=categoria, preco_venda=Decimal("5.00"),
+        )
+        Produto.objects.create(
+            nome="Produto esgotado", sku="ESGOTADO", categoria=categoria,
+            preco_custo=Decimal("100.00"), preco_venda=Decimal("200.00"),
+        )
+        for produto, quantidade in ((booster, 36), (inativo, 2), (sem_custo, 1)):
+            MovimentacaoEstoque.objects.create(
+                produto=produto, tipo="entrada", quantidade=quantidade,
+            )
+        response = self.client.get(reverse("relatorios:dashboard"), secure=True)
+        estoque = response.context["valor_estoque"]
+
+        self.assertEqual(estoque["unidades"], 39)
+        self.assertEqual(estoque["unidades_sem_custo"], 1)
+        self.assertEqual(estoque["total"], Decimal("293.00"))
+        self.assertEqual(
+            [(item["produto"].sku, item["valor"]) for item in estoque["itens"]],
+            [("BOOSTER-RD", Decimal("270.00")), ("INATIVO", Decimal("23.00")), ("SEM-CUSTO", 0)],
+        )
+        self.assertContains(response, 'id="total-estoque"')
+        self.assertContains(response, 'id="widget-valor_estoque"')
+        self.assertContains(response, "R$ 293,00")
+        self.assertContains(response, "R$ 270,00")
 
     def test_stock_movements_permission_and_workspace(self):
         from django.contrib.auth.models import Permission

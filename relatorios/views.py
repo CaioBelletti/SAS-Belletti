@@ -95,12 +95,42 @@ def exportar_excel(request):
     return response
 
 
+def _montar_valor_estoque():
+    produtos = Produto.objects.filter(estoque_atual__gt=0).only(
+        "nome", "sku", "estoque_atual", "preco_custo", "custo_frete", "custo_impostos",
+    ).order_by("nome", "pk")
+    itens = []
+    unidades = 0
+    unidades_sem_custo = 0
+    total = Decimal("0")
+    for produto in produtos:
+        custo_unitario = produto.custo_total
+        valor = produto.estoque_atual * custo_unitario
+        unidades += produto.estoque_atual
+        if not custo_unitario:
+            unidades_sem_custo += produto.estoque_atual
+        total += valor
+        itens.append({
+            "produto": produto,
+            "custo_unitario": custo_unitario,
+            "valor": valor,
+        })
+    itens.sort(key=lambda item: item["valor"], reverse=True)
+    return {
+        "itens": itens,
+        "unidades": unidades,
+        "unidades_sem_custo": unidades_sem_custo,
+        "total": total,
+    }
+
+
 # Dashboard mostra faturamento, margem e caixa — informação sensível
 # que só quem tem acesso staff (dono/gerência) deve ver. Vendedor fica
 # só com o PDV.
 @user_passes_test(lambda u: u.is_staff, login_url="/login/")
 def dashboard(request):
     contexto = montar_contexto_dashboard()
+    contexto["valor_estoque"] = _montar_valor_estoque()
     contexto["dashboard_secoes"] = [("geral", "Visão geral"), ("vendas", "Vendas"), ("financeiro", "Financeiro"), ("estoque", "Estoque"), ("analises", "Análises"), ("todos", "Todos")]
     preferencia = PreferenciaDashboard.objects.filter(usuario=request.user).first()
     contexto["widgets"] = montar_lista_widgets(preferencia)

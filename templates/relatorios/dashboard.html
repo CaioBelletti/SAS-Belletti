@@ -79,6 +79,27 @@
         </div>
         <div class="metric-sparkline"><svg width="56" height="20" viewBox="0 0 56 20"><polyline points="0,15 8,11 16,13 24,8 32,10 40,5 48,7 56,3" fill="none" stroke="#8b6cf2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     </div>
+    <div id="total-estoque" class="card metric" data-metric-sections="estoque">
+        <div class="metric-top">
+            <div class="metric-icon c-gold" aria-hidden="true">R$</div>
+            <div>
+                <div class="label">Valor total do estoque</div>
+                <div class="value">
+                    {% if valor_estoque.unidades and valor_estoque.unidades == valor_estoque.unidades_sem_custo %}
+                        —
+                    {% else %}
+                        R$ {{ valor_estoque.total|floatformat:"2g" }}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="metric-sub">
+            {{ valor_estoque.unidades|floatformat:"0g" }} unidades em estoque
+            {% if valor_estoque.unidades_sem_custo %}
+                · {{ valor_estoque.unidades_sem_custo|floatformat:"0g" }} sem custo informado
+            {% endif %}
+        </div>
+    </div>
     <div class="card metric" data-metric-sections="estoque">
         <div class="metric-top">
             <div class="metric-icon c-purple"><svg viewBox="0 0 24 24" stroke="currentColor"><path d="M20.59 13.41L11 3.83A2 2 0 0 0 9.59 3.24L3 3v6.59a2 2 0 0 0 .59 1.41l9.58 9.58a2 2 0 0 0 2.83 0l6.59-6.59a2 2 0 0 0 0-2.83z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></div>
@@ -143,6 +164,12 @@
 <link rel="stylesheet" href="{% static 'dashboard-v2/dashboard.css' %}">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
+.estoque-tabela { max-height: 30rem; overflow: auto; }
+.estoque-tabela table { min-width: 36rem; }
+.estoque-tabela thead th { position: sticky; top: 0; background: var(--bg-1); }
+.estoque-tabela .num { white-space: nowrap; }
+.estoque-custo-nota { color: var(--text-muted); margin: 0 0 12px; }
+
 .bcu-glass-dashboard{--glass-surface:rgba(27,29,48,.82);--glass-edge:rgba(192,180,255,.20);--glass-shadow:0 12px 36px rgba(0,0,0,.22);position:relative;isolation:isolate}
 html[data-workspace-theme=light] .bcu-glass-dashboard{--glass-surface:rgba(255,255,255,.76);--glass-edge:rgba(255,255,255,.82);--glass-shadow:0 10px 32px rgba(65,49,120,.10)}
 .bcu-glass-dashboard::before{display:none}

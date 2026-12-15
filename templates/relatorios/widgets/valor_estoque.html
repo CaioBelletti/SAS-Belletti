@@ -1,0 +1,38 @@
+<section class="card" aria-labelledby="titulo-valor-estoque">
+    <h2 class="card-title" id="titulo-valor-estoque">Valor por produto</h2>
+    <p class="estoque-custo-nota">Saldo atual × custo unitário cadastrado, incluindo frete e impostos informados.</p>
+    {% if valor_estoque.unidades_sem_custo %}
+        <p class="estoque-custo-nota">Os produtos sem custo informado ficam fora do total em reais.</p>
+    {% endif %}
+    <div class="estoque-tabela" role="region" aria-labelledby="titulo-valor-estoque" tabindex="0">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Produto</th>
+                    <th scope="col">SKU</th>
+                    <th scope="col" class="num">Saldo</th>
+                    <th scope="col" class="num">Custo por unidade</th>
+                    <th scope="col" class="num">Valor em estoque</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in valor_estoque.itens %}
+                    <tr>
+                        <td>{{ item.produto.nome }}</td>
+                        <td>{{ item.produto.sku }}</td>
+                        <td class="num">{{ item.produto.estoque_atual|floatformat:"0g" }}</td>
+                        {% if item.custo_unitario %}
+                            <td class="num">R$ {{ item.custo_unitario|floatformat:"2g" }}</td>
+                            <td class="num"><strong>R$ {{ item.valor|floatformat:"2g" }}</strong></td>
+                        {% else %}
+                            <td class="num">Sem custo informado</td>
+                            <td class="num">—</td>
+                        {% endif %}
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5" class="empty-row">Nenhum produto com saldo em estoque.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

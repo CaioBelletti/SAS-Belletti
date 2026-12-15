@@ -6,6 +6,7 @@ da preferência salva do usuário).
 """
 
 WIDGETS_PADRAO = [
+    ("valor_estoque", "Valor por produto", "relatorios/widgets/valor_estoque.html"),
     ("central_alertas", "Central de alertas", "relatorios/widgets/central_alertas.html"),
     ("pedidos_andamento", "Pedidos em andamento", "relatorios/widgets/pedidos_andamento.html"),
     ("meta_reestoque", "Meta do mês e reestoque", "relatorios/widgets/meta_reestoque.html"),
@@ -28,6 +29,7 @@ WIDGETS_PADRAO = [
 ]
 
 SECOES_WIDGETS = {
+    "valor_estoque": "estoque",
     "central_alertas": "geral", "pedidos_andamento": "geral", "meta_reestoque": "geral estoque",
     "produtos_parados": "estoque", "quick_panel": "vendas", "comparacoes": "vendas",
     "indicadores": "financeiro", "fluxo_completo": "financeiro", "aniversariantes": "geral",
